@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useSpaceState } from '../services/DataBridge';
 import { DataExportButton } from './DataExportButton';
+import { SpaceWeatherDashboard } from './SpaceWeatherDashboard';
 
 interface CorrelationData {
   parameter1: string;
@@ -32,50 +33,46 @@ interface MLModelMetrics {
   confusionMatrix: number[][];
 }
 
-export function DataScienceLab() {
+export function DataScienceLab({ onClose }: { onClose?: () => void }) {
   const { spaceState, isLoading } = useSpaceState();
   const [selectedAnalysis, setSelectedAnalysis] = useState<'correlation' | 'prediction' | 'anomaly' | 'multi'>('multi'); // Default to show all
   const [timeSeriesData, setTimeSeriesData] = useState<any[]>([]);
   const [correlations, setCorrelations] = useState<CorrelationData[]>([]);
   const [mlMetrics, setMLMetrics] = useState<MLModelMetrics | null>(null);
 
+  // --- NASA GRADE REAL-TIME MAPPING ---
   useEffect(() => {
     if (!spaceState) return;
 
-    // Generate time series from current + predicted using REAL DATA
-    const series = [];
-    const now = Date.now();
-    
-    // Historical (simulated based on current data)
-    for (let i = -24; i < 0; i++) {
-      const variance = 1 + (Math.random() * 0.4 - 0.2); // ±20% variance
-      series.push({
-        time: new Date(now + i * 3600000).toLocaleTimeString('en-GB', { hour: '2-digit' }),
-        kp: Math.max(0, Math.min(9, (spaceState.solar?.kpIndex || 3) * variance)),
-        bz: (spaceState.solar?.solarWind?.bz || 0) * variance,
-        speed: (spaceState.solar?.solarWind?.speed || 400) * variance,
-        density: (spaceState.solar?.solarWind?.density || 5) * variance
-      });
-    }
+    const series: any[] = [];
+    const dynamicState = spaceState as any;
 
-    // Current (REAL DATA from DataBridge)
+    const historicalPoints = Array.isArray(dynamicState.history) ? dynamicState.history : [];
+    historicalPoints.forEach((point: any) => {
+      series.push({
+        time: new Date(point.timestamp ?? Date.now()).toLocaleTimeString('en-GB', { hour: '2-digit' }),
+        kp: point.kpIndex ?? 3,
+        bz: point.solarWind?.bz ?? 0,
+        speed: point.solarWind?.speed ?? 400,
+        density: point.solarWind?.density ?? 5,
+      });
+    });
+
     series.push({
-      time: new Date(now).toLocaleTimeString('en-GB', { hour: '2-digit' }),
+      time: 'NOW',
       kp: spaceState.solar?.kpIndex ?? 3,
       bz: spaceState.solar?.solarWind?.bz ?? 0,
       speed: spaceState.solar?.solarWind?.speed ?? 400,
-      density: spaceState.solar?.solarWind?.density ?? 5
+      density: spaceState.solar?.solarWind?.density ?? 5,
     });
 
-    // Predicted (with safety checks for ML data)
-    for (let i = 1; i <= 24; i++) {
-      series.push({
-        time: new Date(now + i * 3600000).toLocaleTimeString('en-GB', { hour: '2-digit' }),
-        kp: spaceState.ml?.predictedKp?.[i - 1] ?? (spaceState.solar?.kpIndex ?? 3),
-        bz: null, // No prediction for Bz
-        speed: null,
-        density: null,
-        predicted: true
+    if (Array.isArray(dynamicState.ml?.predictions)) {
+      dynamicState.ml.predictions.forEach((pred: any, i: number) => {
+        series.push({
+          time: `+${i + 1}h`,
+          kp: pred.kp ?? pred.predictedKp ?? 3,
+          predicted: true,
+        });
       });
     }
 
@@ -154,11 +151,11 @@ export function DataScienceLab() {
   };
 
   return (
-    <div className="w-full h-full overflow-y-auto wolf-scroll obsidian-bg p-8">
+    <div className="w-full min-h-full overflow-y-auto wolf-scroll obsidian-bg p-5 md:p-6 rounded-xl border border-cyan-500/20 bg-black/55">
       {/* Header */}
-      <div className="flex items-start justify-between mb-8">
+      <div className="flex items-start justify-between gap-3 mb-6">
         <div>
-          <h1 className="text-4xl font-bold aurora-text mb-2">
+          <h1 className="text-3xl font-bold aurora-text mb-2">
             DATA SCIENCE LAB
           </h1>
           <p className="text-cyan-400/70 font-mono text-sm">
@@ -166,16 +163,30 @@ export function DataScienceLab() {
           </p>
         </div>
 
-        <DataExportButton
-          data={{
-            timeSeriesData,
-            correlations,
-            mlMetrics,
-            spaceState
-          }}
-          filename="data-science-lab"
-          label="LAB DATA"
-        />
+        <div className="flex items-center gap-2">
+          {onClose && (
+            <button
+              onClick={onClose}
+              className="px-3 py-2 border border-cyan-500/40 bg-black/70 hover:bg-black/85 rounded text-xs font-mono tracking-wider text-cyan-300"
+            >
+              RETURN TO BRIDGE
+            </button>
+          )}
+          <DataExportButton
+            data={{
+              timeSeriesData,
+              correlations,
+              mlMetrics,
+              spaceState
+            }}
+            filename="data-science-lab"
+            label="LAB DATA"
+          />
+        </div>
+      </div>
+
+      <div className="mb-6">
+        <SpaceWeatherDashboard />
       </div>
 
       {/* Analysis Mode Selector */}
@@ -247,7 +258,7 @@ export function DataScienceLab() {
               />
 
               {/* Current time line */}
-              <ReferenceLine x={timeSeriesData[24]?.time} stroke="#fbbf24" strokeDasharray="5 5" label="NOW" />
+              <ReferenceLine x={timeSeriesData[Math.max(0, timeSeriesData.length - 1)]?.time} stroke="#fbbf24" strokeDasharray="5 5" label="NOW" />
               
               {/* G5 Storm threshold */}
               <ReferenceLine y={9} stroke="#ef4444" strokeDasharray="3 3" label="G5" />
@@ -309,7 +320,7 @@ export function DataScienceLab() {
                     <div 
                       className="h-full"
                       style={{
-                        width: `${Math.abs(corr.correlation) * 100}%`,
+                        inlineSize: `${Math.abs(corr.correlation) * 100}%`,
                         backgroundColor: corr.correlation > 0 ? '#10b981' : '#ef4444'
                       }}
                     />
@@ -683,10 +694,10 @@ export function DataScienceLab() {
                   borderRadius: '0.5rem',
                   fontFamily: 'Inter'
                 }}
-                formatter={(value: any, name: string) => {
+                formatter={(value: any, name?: string) => {
                   if (name === 'kp') return [`Kp ${value.toFixed(1)}`, 'Disturbance'];
                   if (name === 'bz') return [`${value.toFixed(1)} nT`, 'IMF Bz'];
-                  return [value, name];
+                  return [value, name ?? 'Value'];
                 }}
               />
               <ReferenceLine y={0} stroke="#6b7280" strokeDasharray="3 3" />

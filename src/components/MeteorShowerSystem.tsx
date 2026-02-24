@@ -24,7 +24,7 @@ export function MeteorShowerSystem() {
   useEffect(() => {
     async function fetchFireballs() {
       try {
-        const response = await fetch('https://ssd-api.jpl.nasa.gov/fireball.api');
+        const response = await fetch('/api/jpl/fireball.api');
         const data = await response.json();
         
         console.log('NASA Fireball data:', data);

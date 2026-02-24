@@ -14,8 +14,6 @@ interface NavigationBarProps {
   currentDate?: Date;
   showSpaceTraffic?: boolean;
   onToggleTraffic?: () => void;
-  showConstellations?: boolean;
-  onToggleConstellations?: () => void;
 }
 
 interface ModuleButtonProps {
@@ -62,9 +60,7 @@ export function NavigationBar({
   setActiveModule, 
   currentDate = new Date(),
   showSpaceTraffic = true,
-  onToggleTraffic,
-  showConstellations = false,
-  onToggleConstellations
+  onToggleTraffic
 }: NavigationBarProps) {
   
   const formatDate = (date: Date) => {
@@ -78,7 +74,7 @@ export function NavigationBar({
   return (
     <nav className="fixed top-0 left-0 w-full h-16 z-[100] flex justify-between items-center px-6 bg-black/80 backdrop-blur-md border-b border-cyan-500/20 pointer-events-auto">
       
-      {/* LEFT: Logo + Version */}
+      {/* Logo + Version */}
       <div className="flex items-center gap-4">
         <WolfIcon variant="head" size={32} glowing className="animate-pulse" />
         <div className="font-mono">
@@ -138,7 +134,7 @@ export function NavigationBar({
         />
       </div>
 
-      {/* RIGHT: System Status */}
+      {/* System Status */}
       <div className="flex items-center gap-6">
         
         {/* Space Traffic Toggle */}
@@ -156,21 +152,6 @@ export function NavigationBar({
             title={showSpaceTraffic ? "Hide Space Traffic" : "Show Space Traffic"}
           >
             <WolfIcon variant="running" size={18} />
-          </button>
-        )}
-
-        {/* Constellation Toggle */}
-        {onToggleConstellations && (
-          <button
-            onClick={onToggleConstellations}
-            className={`p-2 rounded-lg transition-all ${
-              showConstellations
-                ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/50'
-                : 'bg-black/40 text-gray-500 border border-gray-500/20 hover:bg-cyan-500/10'
-            }`}
-            title={showConstellations ? "Hide Constellations" : "Show Constellations"}
-          >
-            <span className="text-xs font-mono font-bold tracking-widest">ZODIAC</span>
           </button>
         )}
 

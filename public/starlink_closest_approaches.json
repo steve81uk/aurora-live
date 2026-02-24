@@ -1,0 +1,67 @@
+{
+  "generatedAt": "2026-02-23T13:26:15.560571Z",
+  "method": "orbital-feature-proxy",
+  "count": 5,
+  "approaches": [
+    {
+      "satA": {
+        "name": "STARLINK-1522",
+        "norad": 46027
+      },
+      "satB": {
+        "name": "STARLINK-1582",
+        "norad": 46043
+      },
+      "proximityScore": 0.0029,
+      "relativeRisk": "HIGH"
+    },
+    {
+      "satA": {
+        "name": "STARLINK-1556",
+        "norad": 46033
+      },
+      "satB": {
+        "name": "STARLINK-1560",
+        "norad": 46036
+      },
+      "proximityScore": 0.0037,
+      "relativeRisk": "HIGH"
+    },
+    {
+      "satA": {
+        "name": "STARLINK-1556",
+        "norad": 46033
+      },
+      "satB": {
+        "name": "STARLINK-1557",
+        "norad": 46034
+      },
+      "proximityScore": 0.0042,
+      "relativeRisk": "HIGH"
+    },
+    {
+      "satA": {
+        "name": "STARLINK-1558",
+        "norad": 46035
+      },
+      "satB": {
+        "name": "STARLINK-1567",
+        "norad": 46038
+      },
+      "proximityScore": 0.0045,
+      "relativeRisk": "HIGH"
+    },
+    {
+      "satA": {
+        "name": "STARLINK-1558",
+        "norad": 46035
+      },
+      "satB": {
+        "name": "STARLINK-1569",
+        "norad": 46039
+      },
+      "proximityScore": 0.0049,
+      "relativeRisk": "HIGH"
+    }
+  ]
+}

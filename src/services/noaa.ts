@@ -59,7 +59,7 @@ export async function fetchKpIndex(): Promise<KpIndexData> {
   if (cached) return cached;
 
   try {
-    const response = await fetch('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json');
+    const response = await fetch('/api/noaa/products/noaa-planetary-k-index.json');
     
     if (!response.ok) {
       throw new Error(`Failed to fetch Kp index: ${response.status} ${response.statusText}`);
@@ -98,7 +98,7 @@ export async function fetchSolarWind(): Promise<SolarWind> {
   if (cached) return cached;
 
   try {
-    const response = await fetch('https://services.swpc.noaa.gov/products/solar-wind/mag-1-day.json');
+    const response = await fetch('/api/noaa/products/solar-wind/mag-1-day.json');
     
     if (!response.ok) {
       throw new Error(`Failed to fetch solar wind: ${response.status} ${response.statusText}`);
@@ -136,7 +136,7 @@ export async function fetchAuroraForecast(): Promise<ForecastData> {
   if (cached) return cached;
 
   try {
-    const response = await fetch('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json');
+    const response = await fetch('/api/noaa/products/noaa-planetary-k-index.json');
     
     if (!response.ok) {
       throw new Error(`Failed to fetch aurora forecast: ${response.status} ${response.statusText}`);

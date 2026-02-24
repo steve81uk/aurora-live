@@ -3,15 +3,19 @@ import { Canvas } from '@react-three/fiber';
 import { Html, OrbitControls } from '@react-three/drei';
 import { LOCATIONS } from './data/locations';
 import { useAuroraData } from './hooks/useAuroraData';
+import { useCMEAudio } from './hooks/useCMEAudio';
 import { useTimeSimulation } from './hooks/useTimeSimulation';
+import { useJPLVectors } from './hooks/useJPLVectors';
+import { useAnomalyDetector } from './hooks/useAnomalyDetector';
+import { useScreenShake } from './hooks/useScreenShake';
 import { Vector3 } from 'three';
 import { getBodyPosition, getOptimalViewDistance, calculateCameraPosition } from './utils/astronomy';
+import type { LiveSpaceWeatherData } from './services/liveDataService';
 
 // IMPORTS MUST MATCH EXPORTS
 import SolarSystemScene from './components/SolarSystemScene';
 import { CITIES, PLANETS } from './data/celestial';
 import { UniverseBackground } from './components/UniverseBackground';
-import { QuickNav } from './components/QuickNav';
 import { TelemetryDeck } from './components/TelemetryDeck'; 
 import { HUDOverlay } from './components/HUDOverlay';
 import LoadingScreen from './components/LoadingScreen';
@@ -23,8 +27,6 @@ import { ShootingStars } from './components/ShootingStars';
 import VehicleView from './components/VehicleView';
 import SurfaceView from './components/SurfaceView';
 import FreeCameraControls from './components/FreeCameraControls';
-import { GameProvider, useGame } from './context/GameContext';
-import XPBar from './components/XPBar';
 import SolarWindParticles from './components/SolarWindParticles';
 import ThreatLevel from './components/ThreatLevel';
 import StormDesigner from './components/StormDesigner';
@@ -36,9 +38,7 @@ import MissionControlView from './components/MissionControlView';
 import { CreditsModal } from './components/CreditsModal';
 import { FastTravelDropdown } from './components/FastTravelDropdown';
 import { SkyViewer } from './components/SkyViewer';
-import ConstellationLines from './components/ConstellationLines';
 import { HeimdallProtocol } from './components/HeimdallProtocol';
-import { TimeSliderOverlay } from './components/TimeSliderOverlay';
 import MobileDataPanel from './components/MobileDataPanel';
 import { DataDashboard } from './components/DataDashboard';
 import { MythicThemeSelector } from './components/MythicThemeSelector';
@@ -50,6 +50,7 @@ import { useLiveSpaceWeather } from './hooks/useLiveSpaceWeather';
 
 // v3.17 GEOLOCATION
 import { useGeoLocation } from './hooks/useGeoLocation';
+import type { GeoLocation } from './hooks/useGeoLocation';
 
 // v3.18 PEAK VIEW
 import { calcAuroralPeakLocation } from './services/DataBridge';
@@ -61,9 +62,12 @@ import { KpTrendChart } from './components/KpTrendChart';
 import { CMEParticleSystem } from './components/CMEParticleSystem';
 import { MeteorShowerSystem } from './components/MeteorShowerSystem';
 import { NotificationSystem } from './components/NotificationSystem';
+import RightOverlayDock from './components/RightOverlayDock';
+import { TemporalControlRail } from './components/TemporalControlRail';
 
 // v3.4 DONATION & FEATURES
 import { FuelCell } from './components/FuelCell';
+import { DataAlchemyPanel } from './components/DataAlchemyPanel';
 import { CinematicSplashAlpha } from './components/CinematicSplashAlpha';
 
 // v3.6 COMM-ARRAY & NEURAL LINK
@@ -77,7 +81,7 @@ import { WeatherHUD } from './components/WeatherHUD';
 
 // v3.16 CAMBRIDGE AUTO-ZOOM: LSTM 90% severity trigger
 import { neuralForecaster } from './ml/LSTMForecaster';
-import type { NeuralForecast } from './ml/types';
+import type { NeuralForecast, FeatureVector } from './ml/types';
 
 // v3.6 HOOKS
 import { useAlerts } from './hooks/useAlerts';
@@ -90,19 +94,16 @@ const ChronosModule = lazy(() => import('./components/ChronosModule').then(m => 
 const DataScienceLab = lazy(() => import('./components/DataScienceLab').then(m => ({ default: m.DataScienceLab })));
 const AstroAppendix = lazy(() => import('./components/AstroAppendix').then(m => ({ default: m.AstroAppendix })));
 import { MissionHUD } from './components/MissionHUD';
-import { BridgeModule } from './components/BridgeModule';
 
 type Module = 'BRIDGE' | 'ORACLE' | 'OBSERVA' | 'HANGAR' | 'CHRONOS' | 'DATA_LAB' | 'APPENDIX';
 
-/** Minimal interface for the drei OrbitControls imperative handle */
-interface ControlsHandle {
-  object: { position: Vector3; clone: () => Vector3 };
-  target: Vector3 & { clone: () => Vector3; lerpVectors: (a: Vector3, b: Vector3, t: number) => Vector3; copy: (v: Vector3) => Vector3 };
-  update: () => void;
-}
-
 /** Shared coordinate type used for surface travel targets */
-type GeoCoord = { lat: number; lon: number; name: string };
+type GeoCoord = {
+  lat: number;
+  lon: number;
+  name: string;
+  isUserLocation?: boolean;
+};
 
 // Loading fallback for lazy-loaded modules
 function ModuleLoader() {
@@ -116,19 +117,23 @@ function ModuleLoader() {
 }
 
 function Loader() {
-  return <Html center><div className="text-cyan-500 font-mono animate-pulse">INITIALIZING SYSTEM...</div></Html>;
+  return (
+    <Html center>
+      <div className="text-cyan-500 font-mono animate-pulse">INITIALIZING SYSTEM...</div>
+    </Html>
+  );
 }
 
 // Inner component that uses GameContext
 function AppInner() {
-  const { visitBody, checkAchievements } = useGame();
   // Use time simulation hook for real-time updates
   const timeSimulation = useTimeSimulation(new Date(), 1); // 1 = real-time speed
   const { currentDate, setCurrentDate, isPlaying, setIsPlaying, playbackSpeed, setPlaybackSpeed, jumpToNow, skipHours, skipDays } = timeSimulation;
   
   const [focusedBody, setFocusedBody] = useState<string | null>(null);
+  const [selectedPlanet, setSelectedPlanet] = useState<string | null>(null);
   const [focusedBodyPosition, setFocusedBodyPosition] = useState<Vector3 | null>(null);
-  const [viewingLocation, setViewingLocation] = useState<{lat: number, lon: number, name: string} | null>(null);
+  const [viewingLocation, setViewingLocation] = useState<GeoCoord | null>(null);
   const [boardedVehicle, setBoardedVehicle] = useState<string | null>(null);
   const [surfaceMode, setSurfaceMode] = useState(false);
   const [isLoading, _setIsLoading] = useState(true);
@@ -153,20 +158,28 @@ function AppInner() {
   const [showDataDashboard, setShowDataDashboard] = useState(false);
   const [showSkyViewer, setShowSkyViewer] = useState(false);
   const [showCredits, setShowCredits] = useState(false);
-  const [showConstellations, setShowConstellations] = useState(false);
+  const [heavyFxEnabled, setHeavyFxEnabled] = useState(true);
   const [isMobile, setIsMobile] = useState(false);
+  const [showOverlayLeft, setShowOverlayLeft] = useState(true);
+  const [showOverlayRight, setShowOverlayRight] = useState(true);
+  const [showOverlayBottom, setShowOverlayBottom] = useState(true);
   
   // v3.0: Advanced features state — setters kept for future HUD toggles
-  const [showMLForecast, _setShowMLForecast] = useState(true);
-  const [showKpTrend, _setShowKpTrend] = useState(true);
+  const [showMLForecast, setShowMLForecast] = useState(false);
+  const [showKpTrend, setShowKpTrend] = useState(false);
   const [showCMEParticles, _setShowCMEParticles] = useState(false);
   const [showMeteors, _setShowMeteors] = useState(true);
+  const [showCinematic, setShowCinematic] = useState(false);
+  const [cinematicSpeed, setCinematicSpeed] = useState(0.1);
   
   // v3.6: Navigation state
   const [showRadialMenu, setShowRadialMenu] = useState(false);
   const [showRadialWarp, setShowRadialWarp] = useState(false);
   const [showWeatherHUD, setShowWeatherHUD] = useState(false);
   const [selectedCity, setSelectedCity] = useState<{lat: number; lon: number; name: string} | null>(null);
+  const [showFastTravelDrawer, setShowFastTravelDrawer] = useState(false);
+  const [showSkollDrawer, setShowSkollDrawer] = useState(false);
+  const [observaQuery, setObservaQuery] = useState('');
   
   // v3.8: Advanced systems state — reserved for future deep-space panel
 
@@ -180,17 +193,36 @@ function AppInner() {
   // homeStation is the persistent "anchor" (GPS or fallback); beaconLocation is a one-off manual override
   const [beaconLocation, setBeaconLocation] = useState<GeoCoord | null>(null);
   // The effective location used for camera zoom + UserBeacon in the scene
-  const homeStation: GeoCoord = beaconLocation ?? geoLocation;
+  const homeStation: GeoLocation = {
+    ...(beaconLocation ?? geoLocation),
+    isUserLocation: (beaconLocation ?? geoLocation).isUserLocation ?? false,
+  };
 
   // v3.18: Auroral peak location — recalculated every time live data updates
   const [peakLocation, setPeakLocation] = useState<AuroralPeakLocation | null>(null);
   
-  const controlsRef = useRef<ControlsHandle | null>(null);
+  const controlsRef = useRef<any>(null);
   const { data } = useAuroraData(LOCATIONS[0]);
   
   // v3.0: Live space weather data with 60s auto-refresh
   const liveData = useLiveSpaceWeather();
   
+  // JPL state vector feed (updated hourly)
+  const { vectors: jplVectors } = useJPLVectors();
+  // if JPL data arrives and currentDate is earlier, snap simulation to it for accuracy
+  useEffect(() => {
+    if (jplVectors.length) {
+      const first = new Date(jplVectors[0].datetime_str);
+      if (first.getTime() !== currentDate.getTime()) {
+        setCurrentDate(first);
+      }
+    }
+  }, [jplVectors]);
+
+  // compute CME alert flag
+  const cmeAlert = !!liveData.data?.alerts?.some(a => a.type === 'CME');
+  useCMEAudio(cmeAlert);
+
   // Detect mobile
   useEffect(() => {
     const checkMobile = () => setIsMobile(window.innerWidth < 768);
@@ -199,19 +231,42 @@ function AppInner() {
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
+  // Clear loading screen shortly after splash ends
+  useEffect(() => {
+    if (showSplash) return;
+    _setIsLoading(true);
+    _setLoadingProgress(30);
+    const t1 = window.setTimeout(() => _setLoadingProgress(70), 400);
+    const t2 = window.setTimeout(() => {
+      _setLoadingProgress(100);
+      _setIsLoading(false);
+    }, 900);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [showSplash]);
+
   // v3.16: Poll LSTM forecast every 5 minutes
   useEffect(() => {
     if (!liveData.data) return;
-    const buildFeatures = (d: typeof liveData.data) => {
+    const buildFeatures = (d: LiveSpaceWeatherData): FeatureVector => {
       const gen = (v: number, variance: number) =>
         Array.from({ length: 24 }, (_, i) => v + Math.sin(i / 4) * variance * 0.3 + (Math.random() - 0.5) * variance * 0.5);
+      const bt = d.solarWind.bt ?? Math.abs(d.solarWind.bz) + 3;
+      const density = d.solarWind.density ?? 5;
+      const newell = Math.pow(d.solarWind.speed, 4 / 3) * Math.pow(Math.max(bt, 0.1), 2 / 3) * 1e-3;
+      const alfven = bt > 0 && density > 0
+        ? (bt * 1e-9) / Math.sqrt(1.257e-6 * density * 1.67e-27 * 1e6) / 1000
+        : 50;
       return {
-        solarWindSpeed: gen(d!.solarWind.speed, 100),
-        solarWindDensity: gen(d!.solarWind.density ?? 5, 3),
-        magneticFieldBz: gen(d!.solarWind.bz, 4),
-        magneticFieldBt: gen(Math.abs(d!.solarWind.bz) + 3, 2),
-        newellCouplingHistory: gen(0, 3000),
-        alfvenVelocityHistory: gen(50, 20),
+        solarWindSpeed: gen(d.solarWind.speed, 100),
+        solarWindDensity: gen(density, 3),
+        magneticFieldBz: gen(d.solarWind.bz, 4),
+        magneticFieldBt: gen(bt, 2),
+        newellCouplingHistory: gen(newell, 3000),
+        alfvenVelocityHistory: gen(alfven, 20),
+        kpIndex: gen(d.kpIndex ?? 3, 1),
         syzygyIndex: 0.3,
         jupiterSaturnAngle: 0.5,
         solarRotationPhase: (Date.now() / (27 * 24 * 60 * 60 * 1000)) % 1,
@@ -221,7 +276,9 @@ function AppInner() {
     };
     const run = async () => {
       try {
-        const features = buildFeatures(liveData.data);
+        const current = liveData.data;
+        if (!current) return;
+        const features = buildFeatures(current);
         const pred = await neuralForecaster.predict(features);
         setLstmForecast(pred);
       } catch { /* silent — model weights may be untrained */ }
@@ -278,53 +335,24 @@ function AppInner() {
     ? simulatedParams.bz 
     : (liveData.data?.solarWind.bz || data.solarWind?.bz || 0);
 
+  // anomaly detection between live JPL and simple orbit expectations
+  const anomaly = useAnomalyDetector(jplVectors);
+
+  // screen shake intensity based on storm probability
+  const [shakeIntensity, setShakeIntensity] = useState(0);
+  useEffect(() => {
+    if (!lstmForecast) { setShakeIntensity(0); return; }
+    const { sixHour, twelveHour, twentyFourHour } = lstmForecast.predictions;
+    const maxProb = Math.max(sixHour.stormProbability, twelveHour.stormProbability, twentyFourHour.stormProbability);
+    setShakeIntensity(maxProb >= 0.8 ? 0.5 : 0);
+  }, [lstmForecast]);
+
   // v3.6: Smart Alerts Integration — called for its notification side-effects
   useAlerts();
 
-  // v3.16/v3.20: Real-Time Neural Feed
-  useEffect(() => {
-    if (!liveData.data) return;
-
-    const runNeuralInference = async () => {
-      try {
-        // Construct the 5-Pillar Feature Vector from Live OMNI Data
-        // We use current values and simulate the 24h history required by the LSTM
-        const d = liveData.data!;
-        const genHistory = (val: number, variance: number) => 
-          Array.from({ length: 24 }, (_, i) => val + Math.sin(i / 4) * variance * 0.2 + (Math.random() - 0.5) * variance * 0.3);
-
-        const features: FeatureVector = {
-          solarWindSpeed: genHistory(d.solarWind.speed, 80),
-          solarWindDensity: genHistory(d.solarWind.density || 5, 2),
-          magneticFieldBt: genHistory(Math.abs(d.solarWind.bz) + 3, 2),
-          magneticFieldBz: genHistory(d.solarWind.bz, 5),
-          kpIndex: genHistory(d.kpIndex || 3, 1),
-          // Metadata for types
-          newellCouplingHistory: Array(24).fill(d.calculated?.newellCoupling || 0),
-          alfvenVelocityHistory: Array(24).fill(d.calculated?.alfvenVelocity || 0),
-          syzygyIndex: 0.3,
-          jupiterSaturnAngle: 0.5,
-          solarRotationPhase: (Date.now() / (27 * 24 * 60 * 60 * 1000)) % 1,
-          solarCyclePhase: 0.6,
-          timeOfYear: new Date().getMonth() / 12,
-        };
-
-        const pred = await neuralForecaster.predict(features);
-        setLstmForecast(pred);
-      } catch (err) {
-        console.warn("🧠 Neural Engine: Waiting for training lock...", err);
-      }
-    };
-
-    runNeuralInference();
-    const interval = setInterval(runNeuralInference, 60 * 1000); // Sync with 60s OMNI refresh
-    return () => clearInterval(interval);
-  }, [liveData.data]);
+  // Real-time neural feed runs on the 5-minute cadence above to avoid CPU spikes.
 
   const handleTravel = (targetName: string, location?: GeoCoord) => {
-    // Track visit for gamification
-    visitBody(targetName);
-    
     if (targetName === 'Earth' && location) {
        setFocusedBody('Earth');
        // Switch to surface mode instead of modal
@@ -338,6 +366,38 @@ function AppInner() {
     }
   };
 
+  const landOnFocusedBody = () => {
+    if (!focusedBody || focusedBody === 'Sun') return;
+    setActiveModule('OBSERVA');
+    setViewingLocation({
+      name: `${focusedBody} Surface`,
+      lat: 0,
+      lon: 0,
+      isUserLocation: false,
+    });
+    setSurfaceMode(true);
+  };
+
+  const returnToMainScreen = () => {
+    setShowMissionControl(false);
+    setShowDataDashboard(false);
+    setShowSkyViewer(false);
+    setShowCredits(false);
+    setShowRadialMenu(false);
+    setShowRadialWarp(false);
+    setShowWeatherHUD(false);
+    setShowFastTravelDrawer(false);
+    setShowSkollDrawer(false);
+    setBoardedVehicle(null);
+    setSurfaceMode(false);
+    setViewingLocation(null);
+    setFocusedBody(null);
+    setSelectedPlanet(null);
+    setFreeCameraMode(false);
+    setActiveModule('BRIDGE');
+    setShowSplash(true);
+  };
+
   // Handle keyboard shortcuts
   useEffect(() => {
     const handleKeyPress = (e: KeyboardEvent) => {
@@ -345,6 +405,7 @@ function AppInner() {
         setShowKeyboardHelp(prev => !prev);
       }
       if (e.key === 'Escape') {
+        const hadOpenOverlay = surfaceMode || showSkyViewer || showCredits || showMissionControl || showDataDashboard || showRadialMenu || showRadialWarp;
         if (surfaceMode) setSurfaceMode(false);
         if (showSkyViewer) setShowSkyViewer(false);
         if (showCredits) setShowCredits(false);
@@ -352,6 +413,10 @@ function AppInner() {
         if (showDataDashboard) setShowDataDashboard(false);
         if (showRadialMenu) setShowRadialMenu(false);
         if (showRadialWarp) setShowRadialWarp(false);
+
+        if (!hadOpenOverlay && !showSplash) {
+          returnToMainScreen();
+        }
       }
       if (e.key === 'f' || e.key === 'F') {
         setFreeCameraMode(prev => !prev);
@@ -359,14 +424,11 @@ function AppInner() {
       if (e.key === 'm' || e.key === 'M') {
         setShowMissionControl(prev => !prev);
       }
-      if (e.key === 'c' || e.key === 'C') {
-        setShowConstellations(prev => !prev);
-      }
     };
     
     window.addEventListener('keydown', handleKeyPress);
     return () => window.removeEventListener('keydown', handleKeyPress);
-  }, [surfaceMode, showSkyViewer, showCredits, showMissionControl, showDataDashboard, showRadialMenu, showRadialWarp]);
+  }, [surfaceMode, showSkyViewer, showCredits, showMissionControl, showDataDashboard, showRadialMenu, showRadialWarp, showSplash]);
 
   // Right-click to open radial menu
   useEffect(() => {
@@ -421,16 +483,142 @@ function AppInner() {
       }
     };
     
-    // Check for achievements
-    checkAchievements({ 
-      focusedBody, 
-      kpValue: data?.kpIndex?.kpValue || 0,
-      boardedVehicle,
-      surfaceMode 
-    });
-    
     animate();
-  }, [focusedBody, checkAchievements, data, boardedVehicle, surfaceMode]); // Add dependencies
+  }, [focusedBody, data, boardedVehicle, surfaceMode]); // Add dependencies
+
+  // global overlays rendered in Html layer (independent of SolarSystemScene)
+  const globalOverlay = (
+    <>
+      {/* navigation rail */}
+      <div className="pointer-events-auto absolute top-0 left-0">
+        <NavigationRail 
+          activeModule={activeModule} 
+          setActiveModule={(module) => setActiveModule(module)}
+          currentDate={currentDate}
+          showSpaceTraffic={showSpaceTraffic}
+          onToggleTraffic={() => setShowSpaceTraffic(!showSpaceTraffic)}
+        />
+      </div>
+
+      {/* scanline effects */}
+      <div className="scanline-overlay pointer-events-none" />
+      <div className="scanline-sweep pointer-events-none" />
+
+      {/* mission hud / bridge panel when bridge active */}
+      {activeModule === 'BRIDGE' && !showMissionControl && (
+        <MissionHUD
+          focusedBody={focusedBody}
+          currentDate={currentDate}
+          activeModule={activeModule}
+        />
+      )}
+
+      {focusedBody && focusedBody !== 'Sun' && !surfaceMode && activeModule !== 'OBSERVA' && (
+        <div className="absolute top-20 right-4 pointer-events-auto z-[70]">
+          <button
+            onClick={landOnFocusedBody}
+            className="px-3 py-2 border border-teal-500/50 bg-black/70 hover:bg-black/85 rounded text-xs font-mono tracking-wider text-teal-300 hover:text-teal-100"
+          >
+            🛬 LAND ON {focusedBody.toUpperCase()}
+          </button>
+        </div>
+      )}
+
+      {/* module-specific overlays */}
+      {activeModule === 'ORACLE' && (
+        <Suspense fallback={<ModuleLoader />}>
+          <div className="absolute inset-0 pointer-events-none">
+            <div className="absolute top-20 left-4 bottom-4 w-[560px] max-w-[92vw] pointer-events-auto overflow-y-auto wolf-scroll">
+              <OracleModule onClose={() => setActiveModule('BRIDGE')} />
+            </div>
+          </div>
+        </Suspense>
+      )}
+      {activeModule === 'HANGAR' && (
+        <Suspense fallback={<ModuleLoader />}>
+          <div className="absolute inset-0 pointer-events-none">
+            <div className="absolute top-20 left-4 bottom-4 w-[560px] max-w-[92vw] pointer-events-auto overflow-y-auto wolf-scroll">
+              <HangarModule 
+                initialVehicle={boardedVehicle}
+                onExit={() => setBoardedVehicle(null)}
+              />
+            </div>
+          </div>
+        </Suspense>
+      )}
+      {activeModule === 'CHRONOS' && (
+        <Suspense fallback={<ModuleLoader />}>
+          <div className="absolute inset-0 pointer-events-none">
+            <div className="absolute top-20 left-4 bottom-4 w-[520px] max-w-[90vw] pointer-events-auto">
+              <ChronosModule
+                currentDate={currentDate}
+                kpValue={effectiveKp}
+                onDateSelect={(date) => setCurrentDate(date)}
+                onClose={() => setActiveModule('BRIDGE')}
+              />
+            </div>
+          </div>
+        </Suspense>
+      )}
+      {activeModule === 'DATA_LAB' && (
+        <Suspense fallback={<ModuleLoader />}>
+          <div className="absolute inset-0 pointer-events-none">
+            <div className="absolute top-20 left-4 bottom-4 w-[560px] max-w-[92vw] pointer-events-auto overflow-y-auto wolf-scroll">
+              <DataScienceLab onClose={() => setActiveModule('BRIDGE')} />
+            </div>
+          </div>
+        </Suspense>
+      )}
+      {activeModule === 'APPENDIX' && (
+        <Suspense fallback={<ModuleLoader />}>
+          <div className="absolute inset-0 pointer-events-none">
+            <div className="absolute top-20 left-4 bottom-4 w-[560px] max-w-[92vw] pointer-events-auto overflow-y-auto wolf-scroll">
+              <AstroAppendix onClose={() => setActiveModule('BRIDGE')} />
+            </div>
+          </div>
+        </Suspense>
+      )}
+      {activeModule === 'OBSERVA' && !surfaceMode && (
+        <div className="w-full h-full bg-slate-950 flex items-center justify-center pointer-events-auto">
+          <div className="text-center">
+            <h2 className="text-2xl text-cyan-400 font-mono mb-4">OBSERVA // SURFACE MODE</h2>
+            <p className="text-gray-400 mb-6">Click a city on Earth to land</p>
+            <div className="mb-3 max-w-md mx-auto">
+              <input
+                value={observaQuery}
+                onChange={(e) => setObservaQuery(e.target.value)}
+                placeholder="Search a city or location"
+                className="w-full px-3 py-2 rounded border border-cyan-500/40 bg-black/60 text-cyan-200 text-xs font-mono focus:outline-none focus:border-cyan-300"
+              />
+            </div>
+            <div className="mb-6 grid grid-cols-2 gap-2 max-w-md mx-auto max-h-48 overflow-y-auto">
+              {CITIES.filter((city) =>
+                city.name.toLowerCase().includes(observaQuery.trim().toLowerCase())
+              ).slice(0, 20).map((city) => (
+                <button
+                  key={city.name}
+                  onClick={() => {
+                    setFocusedBody('Earth');
+                    setViewingLocation({ ...city, isUserLocation: false });
+                    setSurfaceMode(true);
+                  }}
+                  className="px-3 py-2 border border-cyan-500/40 bg-black/60 hover:bg-black/80 rounded text-xs font-mono text-cyan-300"
+                >
+                  {city.name}
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={() => setActiveModule('BRIDGE')}
+              className="px-6 py-3 bg-cyan-600 hover:bg-cyan-500 border-2 border-cyan-400 rounded-lg text-white font-bold"
+            >
+              RETURN TO BRIDGE
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
 
   return (
     <>
@@ -442,21 +630,37 @@ function AppInner() {
       {/* MAIN APP */}
       {!showSplash && (
         <div className="relative w-screen h-screen overflow-hidden">
+          <button
+            onClick={returnToMainScreen}
+            className="absolute top-3 left-1/2 -translate-x-1/2 z-[95] pointer-events-auto px-3 py-1.5 border border-cyan-500/40 bg-black/70 hover:bg-black/85 rounded-md text-[11px] font-mono tracking-wider text-cyan-300 hover:text-cyan-100 transition-all"
+            title="Return to main screen"
+          >
+            ESC • MAIN SCREEN
+          </button>
+
+          {/* CME RED ALERT PULSE */}
+          {cmeAlert && activeModule === 'BRIDGE' && !showMissionControl && !surfaceMode && (
+            <div className="absolute inset-0 bg-red-500/10 animate-pulse pointer-events-none" />
+          )}
           
           {/* LAYER 0: Canvas with conditional 3D scenes */}
+
           <Canvas
-            camera={{ position: [0, 20, 45], fov: 45, near: 0.1, far: 100000 }}
-            gl={{ antialias: true }}
-            shadows
+            dpr={Math.min(window.devicePixelRatio, 1.5)}
+            frameloop="demand"
+            camera={{ position: [0, 200, 600], fov: 45, near: 0.1, far: 100000 }}
+            gl={{ antialias: false, powerPreference: 'high-performance' }}
+            shadows={false}
             className="absolute inset-0 z-0"
+            onCreated={({ gl }) => {
+              gl.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+              gl.setClearColor('#000000');
+            }}
           >
             {/* Background Elements */}
             <Suspense fallback={null}>
               <UniverseBackground />
               <ShootingStars />
-              
-              {/* Constellation Lines */}
-              {showConstellations && <ConstellationLines />}
               
               {/* Solar Wind Particles */}
               <SolarWindParticles 
@@ -468,21 +672,18 @@ function AppInner() {
             {/* Conditional Scene Rendering based on activeModule */}
             <Suspense fallback={<Loader />}>
               {/* ALWAYS SHOW SOLAR SYSTEM (except in OBSERVA) */}
-              {(activeModule === 'BRIDGE' || activeModule === 'CHRONOS') && !surfaceMode && (
+              {!surfaceMode && (
                 <>
                   <SolarSystemScene 
                     kpValue={effectiveKp}
                     currentDate={currentDate}
                     focusedBody={focusedBody}
                     focusedBodyPosition={focusedBodyPosition}
-                    onBodyFocus={setFocusedBody}
-                    onLocationClick={(city: GeoCoord) => {
-                      setSurfaceMode(true);
-                      setViewingLocation(city);
-                    }}
+                    onBodyFocus={(name) => { setFocusedBody(name); setSelectedPlanet(name); }}
+                    cinematicMode={showCinematic}
+                    orbitSpeed={cinematicSpeed}
+                    shakeIntensity={shakeIntensity}
                     onVehicleBoard={setBoardedVehicle}
-                    controlsRef={controlsRef}
-                    showConstellations={showConstellations}
                     userLocation={homeStation}
                     onEarthClick={(coords: { lat: number; lon: number }) => {
                       // Drop a Beacon: override the home station with a user-chosen point
@@ -491,6 +692,11 @@ function AppInner() {
                       setManualLocation(beacon); // persist to localStorage
                       setFocusedBody('Earth');
                     }}
+                    solarWindSpeed={effectiveSolarWind}
+                    cmeAlert={cmeAlert}
+                    jplVectors={jplVectors}
+                    enablePostprocessing={heavyFxEnabled}
+                    showAuroraOverlay={heavyFxEnabled}
                   />
                   
                   {/* v3.0 NEW: CME Particle System */}
@@ -502,7 +708,7 @@ function AppInner() {
                   )}
                   
                   {/* v3.0 NEW: Meteor Showers */}
-                  {showMeteors && <MeteorShowerSystem />}
+                  {heavyFxEnabled && showMeteors && <MeteorShowerSystem />}
                   
                   {/* AUDIO REMOVED: PlanetarySounds - Too overwhelming */}
                   {/* Replaced with Spotify embed in GoldenRecord component */}
@@ -510,7 +716,7 @@ function AppInner() {
                   {/* Orbit Controls (only in space view, disabled if free camera) */}
                   {!freeCameraMode && (
                     <OrbitControls 
-                      ref={controlsRef} 
+                      ref={controlsRef as any} 
                       enablePan={true} 
                       enableZoom={true}
                       enableDamping={true}
@@ -533,6 +739,9 @@ function AppInner() {
                 <SurfaceView
                   location={viewingLocation}
                   auroraData={data}
+                  kpValue={effectiveKp}
+                  planetName={focusedBody || undefined}
+                  currentDate={currentDate}
                   onReturnToBridge={() => {
                     setSurfaceMode(false);
                     setViewingLocation(null);
@@ -541,332 +750,316 @@ function AppInner() {
                 />
               )}
             </Suspense>
-          </Canvas>
+          {/* Canvas remains open to include overlay */}
+          <Html fullscreen className="pointer-events-none">
+            {globalOverlay}
 
-          {/* LAYER 1: UI Overlay */}
-          <div className="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between">
-            
-            {/* Navigation Rail - Always visible */}
-            <div className="pointer-events-auto">
-              <NavigationRail 
-                activeModule={activeModule} 
-                setActiveModule={(module) => setActiveModule(module)}
-                currentDate={currentDate}
-                showSpaceTraffic={showSpaceTraffic}
-                onToggleTraffic={() => setShowSpaceTraffic(!showSpaceTraffic)}
-                showConstellations={showConstellations}
-                onToggleConstellations={() => setShowConstellations(!showConstellations)}
-              />
-            </div>
-
-            {/* NASA Eyes Scan-line Effects */}
-            <div className="scanline-overlay pointer-events-none" />
-            <div className="scanline-sweep pointer-events-none" />
-
-            {/* Mission HUD - Mission/Camera/System Info (BRIDGE only) */}
-            {activeModule === 'BRIDGE' && !showMissionControl && (
+            {activeModule === 'BRIDGE' && !showMissionControl && !surfaceMode && !boardedVehicle && (
               <>
-                <div className="pointer-events-none">
-                  <MissionHUD
-                    focusedBody={focusedBody}
-                    currentDate={currentDate}
-                    activeModule={activeModule}
-                  />
-                </div>
-                
-                {/* Bridge Control Panel */}
-                <BridgeModule
-                  focusedBody={focusedBody}
-                  kpValue={effectiveKp}
-                  solarWindSpeed={effectiveSolarWind}
-                  density={liveData.data?.solarWind.density || 5}
-                  currentDate={currentDate}
-                  onBodyFocus={setFocusedBody}
-                  cameraDistance={focusedBodyPosition ? 
-                    Math.sqrt(
-                      focusedBodyPosition.x ** 2 + 
-                      focusedBodyPosition.y ** 2 + 
-                      focusedBodyPosition.z ** 2
-                    ) : 0
-                  }
+                <HexControlPad
+                  title="Overlay"
+                  positionClass="top-3 left-3"
+                  toggles={[
+                    { key: 'L', label: 'Left overlays', active: showOverlayLeft, onToggle: () => setShowOverlayLeft((v) => !v) },
+                    { key: 'R', label: 'Right overlays', active: showOverlayRight, onToggle: () => setShowOverlayRight((v) => !v) },
+                    { key: 'B', label: 'Bottom control panel', active: showOverlayBottom, onToggle: () => setShowOverlayBottom((v) => !v) },
+                  ]}
                 />
-                
-                {/* Time Slider Overlay - Historical playback control */}
-                <TimeSliderOverlay
-                  currentDate={currentDate}
-                  setCurrentDate={setCurrentDate}
-                  isPlaying={isPlaying}
-                  setIsPlaying={setIsPlaying}
-                  playbackSpeed={playbackSpeed}
-                  setPlaybackSpeed={setPlaybackSpeed}
-                  onJumpToNow={jumpToNow}
-                  onSkipHours={skipHours}
-                  onSkipDays={skipDays}
+                <HexControlPad
+                  title="Panels"
+                  positionClass="bottom-3 right-3"
+                  toggles={[
+                    { key: 'N', label: 'Neural card', active: showMLForecast, onToggle: () => setShowMLForecast((v) => !v) },
+                    { key: 'K', label: 'KP trend', active: showKpTrend, onToggle: () => setShowKpTrend((v) => !v) },
+                    { key: 'D', label: 'Data dashboard', active: showDataDashboard, onToggle: () => setShowDataDashboard((v) => !v) },
+                  ]}
                 />
               </>
             )}
 
-            {/* Module-specific UI overlays */}
-            {activeModule === 'ORACLE' && (
-              <Suspense fallback={<ModuleLoader />}>
-                <div className="pointer-events-auto w-full h-full">
-                  <OracleModule />
-                </div>
-              </Suspense>
-            )}
+            {/* LAYER 2: BRIDGE Module UI Elements */}
+            {activeModule === 'BRIDGE' && (
+              <>
+                {/* MISSION CONTROL MODE (Full screen overlay) */}
+                {showMissionControl && (
+                  <div className="absolute inset-0 z-50 pointer-events-auto">
+                    <MissionControlView
+                      kpData={data.kpIndex || undefined}
+                      solarWind={data.solarWind || undefined}
+                      currentDate={currentDate}
+                      onExit={() => setShowMissionControl(false)}
+                    />
+                  </div>
+                )}
 
-            {activeModule === 'HANGAR' && (
-              <Suspense fallback={<ModuleLoader />}>
-                <div className="pointer-events-auto w-full h-full">
-                  <HangarModule 
-                    initialVehicle={boardedVehicle}
-                    onExit={() => setBoardedVehicle(null)}
-                  />
-                </div>
-              </Suspense>
-            )}
-
-            {activeModule === 'CHRONOS' && (
-              <Suspense fallback={<ModuleLoader />}>
-                <div className="pointer-events-auto w-full h-full">
-                  <ChronosModule />
-                </div>
-              </Suspense>
-            )}
-
-            {activeModule === 'DATA_LAB' && (
-              <Suspense fallback={<ModuleLoader />}>
-                <div className="pointer-events-auto w-full h-full">
-                  <DataScienceLab />
-                </div>
-              </Suspense>
-            )}
-
-            {activeModule === 'APPENDIX' && (
-              <Suspense fallback={<ModuleLoader />}>
-                <div className="pointer-events-auto w-full h-full">
-                  <AstroAppendix onClose={() => setActiveModule('BRIDGE')} />
-                </div>
-              </Suspense>
-            )}
-
-            {activeModule === 'OBSERVA' && !surfaceMode && (
-              <div className="w-full h-full bg-slate-950 flex items-center justify-center pointer-events-auto">
-                <div className="text-center">
-                  <h2 className="text-2xl text-cyan-400 font-mono mb-4">OBSERVA // SURFACE MODE</h2>
-                  <p className="text-gray-400 mb-6">Click a city on Earth to land</p>
-                  <button
-                    onClick={() => setActiveModule('BRIDGE')}
-                    className="px-6 py-3 bg-cyan-600 hover:bg-cyan-500 border-2 border-cyan-400 rounded-lg text-white font-bold"
-                  >
-                    RETURN TO BRIDGE
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* LAYER 2: BRIDGE Module UI Elements */}
-          {activeModule === 'BRIDGE' && (
-            <>
-              {/* MISSION CONTROL MODE (Full screen overlay) */}
-              {showMissionControl && (
-                <div className="absolute inset-0 z-50 pointer-events-auto">
-                  <MissionControlView
-                    kpData={data.kpIndex || undefined}
-                    solarWind={data.solarWind || undefined}
+                {/* Corner Metrics (always visible in space view) */}
+                {!surfaceMode && !boardedVehicle && !showMissionControl && showOverlayLeft && (
+                  <CornerMetrics
+                    theme="fighter"
                     currentDate={currentDate}
+                    kpValue={effectiveKp}
+                    solarWindSpeed={effectiveSolarWind}
+                    focusedBody={focusedBody}
+                    isMobile={isMobile}
                   />
-                </div>
-              )}
+                )}
 
-              {/* Corner Metrics (always visible in space view) */}
-              {!surfaceMode && !boardedVehicle && !showMissionControl && (
-                <CornerMetrics
-                  theme="fighter"
-                  currentDate={currentDate}
-                  kpValue={effectiveKp}
-                  solarWindSpeed={effectiveSolarWind}
-                  focusedBody={focusedBody}
-                  isMobile={isMobile}
-                />
-              )}
-
-              {/* Top Bar UI Controls */}
-              {!surfaceMode && !boardedVehicle && !showMissionControl && (
-                <div className="absolute top-0 left-0 right-0 z-50 pointer-events-none p-4">
-                  <div className="flex justify-between items-start w-full gap-2 flex-wrap">
-                    {!isMobile && (
-                      <div className="pointer-events-auto">
-                        <QuickNav onTravel={handleTravel} planets={PLANETS} cities={CITIES} />
-                      </div>
-                    )}
-                    
-                    {/* Fast Travel Dropdown */}
-                    <div className="pointer-events-auto">
-                      <FastTravelDropdown
-                        onTravelToPlanet={(planet) => handleTravel(planet)}
-                        onTravelToDate={(date) => setCurrentDate(date)}
-                        onTravelToLocation={(loc) => {
-                          handleTravel('Earth', loc);
-                        }}
-                      />
-                    </div>
-                    
-                    <div className="pointer-events-auto">
-                      <HUDOverlay kpValue={data.kpIndex?.kpValue} windSpeed={data.solarWind?.speed} currentDate={currentDate} />
-                    </div>
-                    
-                    {/* Mode Toggles */}
-                    {!isMobile && (
-                      <>
-                        <button
-                          onClick={() => setShowMissionControl(!showMissionControl)}
-                          className={`pointer-events-auto px-3 py-2 border rounded-lg text-sm transition-all ${
-                            showMissionControl 
-                              ? 'bg-purple-600 border-purple-500 text-white' 
-                              : 'bg-black/60 border-purple-500/30 text-purple-400 hover:bg-black/80 hover:border-purple-500'
-                          }`}
-                          title="Toggle Mission Control (M key)"
-                        >
-                          🎮 Mission Control
-                        </button>
-                        
-                        <button
-                          onClick={() => setShowDataDashboard(!showDataDashboard)}
-                          className={`pointer-events-auto px-3 py-2 border rounded-lg text-sm transition-all ${
-                            showDataDashboard 
-                              ? 'bg-blue-600 border-blue-500 text-white' 
-                              : 'bg-black/60 border-blue-500/30 text-blue-400 hover:bg-black/80 hover:border-blue-500'
-                          }`}
-                        >
-                          📊 Dashboard
-                        </button>
-                        
-                        <button
-                          onClick={() => setShowConstellations(!showConstellations)}
-                          className={`pointer-events-auto px-3 py-2 border rounded-lg text-sm transition-all ${
-                            showConstellations 
-                              ? 'bg-yellow-600 border-yellow-500 text-white' 
-                              : 'bg-black/60 border-yellow-500/30 text-yellow-400 hover:bg-black/80 hover:border-yellow-500'
-                          }`}
-                          title="Toggle Constellations (C key)"
-                        >
-                          ⭐ Constellations
-                        </button>
-                      </>
-                    )}
-                    
-                    {/* Free Camera Toggle */}
-                    {!isMobile && (
+                {/* Top Bar UI Controls */}
+                {!surfaceMode && !boardedVehicle && !showMissionControl && showOverlayLeft && (
+                  <div className="absolute top-0 left-0 right-0 z-50 pointer-events-none p-4">
+                    <div className="flex flex-wrap items-start w-full gap-2 max-h-[20vh] overflow-y-auto">
                       <button
-                        onClick={() => setFreeCameraMode(!freeCameraMode)}
-                        className={`pointer-events-auto px-3 py-2 border rounded-lg text-sm transition-all ${
-                          freeCameraMode 
-                            ? 'bg-cyan-600 border-cyan-500 text-white' 
-                            : 'bg-black/60 border-cyan-500/30 text-cyan-400 hover:bg-black/80 hover:border-cyan-500'
-                        }`}
-                        title="Toggle Free Camera (F key)"
+                        onClick={() => setShowFastTravelDrawer((v) => !v)}
+                        className={`pointer-events-auto px-3 py-2 border rounded-lg text-xs font-mono transition-all ${showFastTravelDrawer ? 'bg-cyan-600 border-cyan-500 text-white' : 'bg-black/60 border-cyan-500/30 text-cyan-300 hover:bg-black/80 hover:border-cyan-500'}`}
                       >
-                        {freeCameraMode ? '🚀 Free Cam ON' : '🎮 Free Cam (F)'}
+                        {showFastTravelDrawer ? '▾ FAST TRAVEL' : '▸ FAST TRAVEL'}
                       </button>
-                    )}
-                    
-                    {/* Theme Selector */}
+
+                      <button
+                        onClick={() => setShowSkollDrawer((v) => !v)}
+                        className={`pointer-events-auto px-3 py-2 border rounded-lg text-xs font-mono transition-all ${showSkollDrawer ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-black/60 border-indigo-500/30 text-indigo-300 hover:bg-black/80 hover:border-indigo-500'}`}
+                      >
+                        {showSkollDrawer ? '▾ SKÖLL MISSION' : '▸ SKÖLL MISSION'}
+                      </button>
+
+                      <div className="pointer-events-auto ml-auto">
+                        <HUDOverlay kpValue={data.kpIndex?.kpValue} windSpeed={data.solarWind?.speed} currentDate={currentDate} />
+                      </div>
+
+                      {showFastTravelDrawer && (
+                        <div className="w-full pointer-events-auto rounded-lg border border-cyan-500/30 bg-black/70 p-2 max-h-[20vh] overflow-y-auto">
+                          <div className="flex flex-wrap gap-2 mb-2">
+                            {PLANETS.slice(0, 8).map((p) => (
+                              <button
+                                key={p.name}
+                                onClick={() => handleTravel(p.name)}
+                                className="pointer-events-auto px-2 py-1 rounded border border-cyan-500/30 bg-black/40 text-cyan-300 text-[11px] font-mono"
+                              >
+                                {p.name}
+                              </button>
+                            ))}
+                          </div>
+                          <FastTravelDropdown
+                            onTravelToPlanet={(planet) => handleTravel(planet)}
+                            onTravelToDate={(date) => setCurrentDate(date)}
+                            onTravelToLocation={(loc) => {
+                              handleTravel('Earth', { ...loc, isUserLocation: false });
+                            }}
+                          />
+                        </div>
+                      )}
+
+                      {showSkollDrawer && (
+                        <div className="w-full pointer-events-auto rounded-lg border border-indigo-500/30 bg-black/70 p-2">
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              onClick={() => _setShowMeteors(!showMeteors)}
+                              className="pointer-events-auto px-3 py-2 border rounded-lg text-sm bg-black/60 border-cyan-500/30 text-cyan-400 hover:bg-black/80 hover:border-cyan-500"
+                              title="Toggle Meteor Shower"
+                            >
+                              ☄️ Meteors
+                            </button>
+                            <button
+                              onClick={() => _setShowCMEParticles(!showCMEParticles)}
+                              className="pointer-events-auto px-3 py-2 border rounded-lg text-sm bg-black/60 border-amber-500/30 text-amber-400 hover:bg-black/80 hover:border-amber-500"
+                              title="Toggle CME Particles"
+                            >
+                              🌩️ CME
+                            </button>
+                            <button
+                              onClick={() => setShowMLForecast(!showMLForecast)}
+                              className={`pointer-events-auto px-3 py-2 border rounded-lg text-sm transition-all ${
+                                showMLForecast
+                                  ? 'bg-fuchsia-600 border-fuchsia-500 text-white'
+                                  : 'bg-black/60 border-fuchsia-500/30 text-fuchsia-300 hover:bg-black/80 hover:border-fuchsia-500'
+                              }`}
+                              title="Toggle Neural Forecast Card"
+                            >
+                              🧠 Neural
+                            </button>
+                            <button
+                              onClick={() => setShowKpTrend(!showKpTrend)}
+                              className={`pointer-events-auto px-3 py-2 border rounded-lg text-sm transition-all ${
+                                showKpTrend
+                                  ? 'bg-emerald-600 border-emerald-500 text-white'
+                                  : 'bg-black/60 border-emerald-500/30 text-emerald-300 hover:bg-black/80 hover:border-emerald-500'
+                              }`}
+                              title="Toggle KP Trend"
+                            >
+                              📈 KP Trend
+                            </button>
+                            <button
+                              onClick={() => setShowCinematic(!showCinematic)}
+                              className={`pointer-events-auto px-3 py-2 border rounded-lg text-sm transition-all ${
+                                showCinematic
+                                  ? 'bg-indigo-600 border-indigo-500 text-white'
+                                  : 'bg-black/60 border-indigo-500/30 text-indigo-400 hover:bg-black/80 hover:border-indigo-500'
+                              }`}
+                              title="Toggle Cinematic Orbit Mode"
+                            >
+                              🎥 Cinematic
+                            </button>
+                            {showCinematic && (
+                              <input
+                                type="range"
+                                min="0.01"
+                                max="1"
+                                step="0.01"
+                                value={cinematicSpeed}
+                                onChange={(e) => setCinematicSpeed(parseFloat(e.target.value))}
+                                className="w-24 mt-2"
+                                title="Cinematic speed"
+                              />
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Mode Toggles */}
+                      {!isMobile && (
+                        <>
+                          <button
+                            onClick={() => setShowMissionControl(!showMissionControl)}
+                            className={`pointer-events-auto px-3 py-2 border rounded-lg text-sm transition-all ${
+                              showMissionControl 
+                                ? 'bg-purple-600 border-purple-500 text-white' 
+                                : 'bg-black/60 border-purple-500/30 text-purple-400 hover:bg-black/80 hover:border-purple-500'
+                            }`}
+                            title="Toggle Mission Control (M key)"
+                          >
+                            🎮 Mission Control
+                          </button>
+                          
+                          <button
+                            onClick={() => setShowDataDashboard(!showDataDashboard)}
+                            className={`pointer-events-auto px-3 py-2 border rounded-lg text-sm transition-all ${
+                              showDataDashboard 
+                                ? 'bg-blue-600 border-blue-500 text-white' 
+                                : 'bg-black/60 border-blue-500/30 text-blue-400 hover:bg-black/80 hover:border-blue-500'
+                            }`}
+                          >
+                            📊 Dashboard
+                          </button>
+                          
+                          <button
+                            onClick={() => setHeavyFxEnabled((v) => !v)}
+                            className={`pointer-events-auto px-3 py-2 border rounded-lg text-sm transition-all ${
+                              heavyFxEnabled
+                                ? 'bg-rose-600 border-rose-500 text-white'
+                                : 'bg-black/60 border-rose-500/30 text-rose-300 hover:bg-black/80 hover:border-rose-500'
+                            }`}
+                            title="Toggle heavy FX (meteors, bloom, aurora overlay)"
+                          >
+                            ⚡ Heavy FX
+                          </button>
+                        </>
+                      )}
+                      
+                      {/* Free Camera Toggle */}
+                      {!isMobile && (
+                        <button
+                          onClick={() => setFreeCameraMode(!freeCameraMode)}
+                          className={`pointer-events-auto px-3 py-2 border rounded-lg text-sm transition-all ${
+                            freeCameraMode 
+                              ? 'bg-cyan-600 border-cyan-500 text-white' 
+                              : 'bg-black/60 border-cyan-500/30 text-cyan-400 hover:bg-black/80 hover:border-cyan-500'
+                          }`}
+                          title="Toggle Free Camera (F key)"
+                        >
+                          {freeCameraMode ? '🚀 Free Cam ON' : '🎮 Free Cam (F)'}
+                        </button>
+                      )}
+                      
+                      {/* Theme Selector */}
+                      <div className="pointer-events-auto">
+                        <MythicThemeSelector
+                          theme={appTheme}
+                          onThemeChange={setAppTheme}
+                        />
+                      </div>
+                      
+                      {/* Keyboard Help Toggle */}
+                      <button
+                        onClick={() => setShowKeyboardHelp(!showKeyboardHelp)}
+                        className="pointer-events-auto px-3 py-2 bg-black/60 hover:bg-black/80 border border-cyan-500/30 hover:border-cyan-500 rounded-lg text-cyan-400 text-sm transition-all"
+                      >
+                        {showKeyboardHelp ? 'Hide Help' : 'Help (H)'}
+                      </button>
+                      
+                      {/* Credits Button */}
+                      <button
+                        onClick={() => setShowCredits(!showCredits)}
+                        className="pointer-events-auto px-3 py-2 bg-black/60 hover:bg-black/80 border border-green-500/30 hover:border-green-500 rounded-lg text-green-400 text-sm transition-all"
+                      >
+                        ℹ️ About
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Bottom Bar UI Controls */}
+                {!surfaceMode && !boardedVehicle && !showMissionControl && !isMobile && showOverlayBottom && (
+                  <div className="absolute bottom-0 left-0 right-0 z-50 pointer-events-none p-4">
+                    <div className="pointer-events-auto mx-auto w-full max-w-4xl">
+                      <div className="mb-2">
+                        <TemporalControlRail speed={playbackSpeed} onSpeedChange={setPlaybackSpeed} />
+                      </div>
+                      {showDataDashboard ? (
+                        <DataDashboard 
+                          kpData={data.kpIndex || undefined}
+                        />
+                      ) : (
+                        <TelemetryDeck
+                          data={data}
+                          currentDate={currentDate}
+                          setDate={setCurrentDate}
+                          isPlaying={isPlaying}
+                          setIsPlaying={setIsPlaying}
+                          playbackSpeed={playbackSpeed}
+                          setPlaybackSpeed={setPlaybackSpeed}
+                          onJumpToNow={jumpToNow}
+                          onSkipHours={skipHours}
+                          onSkipDays={skipDays}
+                        />
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* LAYER 3: Persistent UI Elements (all modules) */}
+                {showOverlayRight && <div className="absolute inset-0 z-50 pointer-events-none">
+                  {/* Threat Level */}
+                  <div className="absolute top-20 right-4 pointer-events-auto">
+                    <ThreatLevel 
+                      kpValue={effectiveKp}
+                      solarWindSpeed={effectiveSolarWind}
+                      bz={data.solarWind?.bz || null}
+                    />
+                  </div>
+                  
+                  {/* Grid Resilience */}
+                  <div className="absolute top-36 right-4 pointer-events-auto">
+                    <GridResilience 
+                      solarWindSpeed={effectiveSolarWind}
+                      bz={data.solarWind?.bz || 0}
+                    />
+                  </div>
+                </div>}
+                
+                {/* Mobile Data Panel */}
+                {isMobile && !surfaceMode && !boardedVehicle && !showMissionControl && activeModule === 'BRIDGE' && (
+                  <div className="absolute inset-0 z-50 pointer-events-none">
                     <div className="pointer-events-auto">
-                      <MythicThemeSelector
-                        theme={appTheme}
-                        onThemeChange={setAppTheme}
+                      <MobileDataPanel
+                        theme="fighter"
+                        kpData={data.kpIndex || undefined}
+                        solarWind={data.solarWind || undefined}
+                        selectedLocation={LOCATIONS[0]}
+                        isMobile={isMobile}
                       />
                     </div>
-                    
-                    {/* Keyboard Help Toggle */}
-                    <button
-                      onClick={() => setShowKeyboardHelp(!showKeyboardHelp)}
-                      className="pointer-events-auto px-3 py-2 bg-black/60 hover:bg-black/80 border border-cyan-500/30 hover:border-cyan-500 rounded-lg text-cyan-400 text-sm transition-all"
-                    >
-                      {showKeyboardHelp ? 'Hide Help' : 'Help (H)'}
-                    </button>
-                    
-                    {/* Credits Button */}
-                    <button
-                      onClick={() => setShowCredits(!showCredits)}
-                      className="pointer-events-auto px-3 py-2 bg-black/60 hover:bg-black/80 border border-green-500/30 hover:border-green-500 rounded-lg text-green-400 text-sm transition-all"
-                    >
-                      ℹ️ About
-                    </button>
                   </div>
-                </div>
-              )}
-
-              {/* Bottom Bar UI Controls */}
-              {!surfaceMode && !boardedVehicle && !showMissionControl && !isMobile && (
-                <div className="absolute bottom-0 left-0 right-0 z-50 pointer-events-none p-4">
-                  <div className="pointer-events-auto mx-auto w-full max-w-4xl">
-                    {showDataDashboard ? (
-                      <DataDashboard 
-                        kpData={data.kpIndex || undefined}
-                      />
-                    ) : (
-                      <TelemetryDeck
-                        data={data}
-                        currentDate={currentDate}
-                        setDate={setCurrentDate}
-                        isPlaying={isPlaying}
-                        setIsPlaying={setIsPlaying}
-                        playbackSpeed={playbackSpeed}
-                        setPlaybackSpeed={setPlaybackSpeed}
-                        onJumpToNow={jumpToNow}
-                        onSkipHours={skipHours}
-                        onSkipDays={skipDays}
-                      />
-                    )}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-
-          {/* LAYER 3: Persistent UI Elements (all modules) */}
-          <div className="absolute inset-0 z-50 pointer-events-none">
-            {/* XP Bar */}
-            <div className="absolute top-4 right-4 pointer-events-auto">
-              <XPBar />
-            </div>
-            
-            {/* Threat Level */}
-            <div className="absolute top-20 right-4 pointer-events-auto">
-              <ThreatLevel 
-                kpValue={effectiveKp}
-                solarWindSpeed={effectiveSolarWind}
-                bz={data.solarWind?.bz || null}
-              />
-            </div>
-            
-            {/* Grid Resilience */}
-            <div className="absolute top-36 right-4 pointer-events-auto">
-              <GridResilience 
-                solarWindSpeed={effectiveSolarWind}
-                bz={data.solarWind?.bz || 0}
-              />
-            </div>
-          </div>
-          
-          {/* Mobile Data Panel */}
-          {isMobile && !surfaceMode && !boardedVehicle && !showMissionControl && activeModule === 'BRIDGE' && (
-            <div className="absolute inset-0 z-50 pointer-events-none">
-              <div className="pointer-events-auto">
-                <MobileDataPanel
-                  theme="fighter"
-                  kpData={data.kpIndex || undefined}
-                  solarWind={data.solarWind || undefined}
-                  selectedLocation={LOCATIONS[0]}
-                  isMobile={isMobile}
-                />
-              </div>
-            </div>
-          )}
-
+                )}
           {/* Keyboard Help (Toggle with H key) */}
           {showKeyboardHelp && !boardedVehicle && (
             <div className="absolute inset-0 z-[60] pointer-events-none flex items-center justify-center">
@@ -924,7 +1117,7 @@ function AppInner() {
           )}
           
           {/* Heimdall Protocol Warning */}
-          <div className="absolute inset-0 z-50 pointer-events-none">
+          {showOverlayLeft && <div className="absolute inset-0 z-50 pointer-events-none">
             <div className="pointer-events-auto">
               <HeimdallProtocol
                 theme={appTheme}
@@ -933,7 +1126,7 @@ function AppInner() {
                 bz={effectiveBz}
               />
             </div>
-          </div>
+          </div>}
           
           {/* Sky Viewer Modal */}
           {showSkyViewer && viewingLocation && (
@@ -958,6 +1151,15 @@ function AppInner() {
             </div>
           )}
           
+          {/* Data Alchemy Side Panel */}
+          <DataAlchemyPanel 
+            planet={selectedPlanet ?? undefined} 
+            onClose={() => setSelectedPlanet(null)}
+            jplVectors={jplVectors}
+            liveData={liveData.data}
+            onTimeChange={(d) => setCurrentDate(d)}
+          />
+
           {/* VEHICLE VIEW (ISS, Parker, UFO) */}
           {boardedVehicle && (
             <div className="absolute inset-0 z-[60]">
@@ -975,7 +1177,7 @@ function AppInner() {
           {/* Replaced with Spotify Lo-fi Orbital Beats in GoldenRecord (Hangar) */}
           
           {/* Storm Designer Panel */}
-          {activeModule === 'BRIDGE' && (
+          {activeModule === 'BRIDGE' && showOverlayRight && (
             <div className="absolute top-1/2 -translate-y-1/2 right-4 z-50 pointer-events-none">
               <div className="pointer-events-auto">
                 <StormDesigner
@@ -994,40 +1196,45 @@ function AppInner() {
           )}
           
           {/* v3.0: Live Data Panel (60s auto-refresh) */}
-          {activeModule === 'BRIDGE' && !showMissionControl && !showDataDashboard && !boardedVehicle && !surfaceMode && (
+          {activeModule === 'BRIDGE' && !showMissionControl && !showDataDashboard && !boardedVehicle && !surfaceMode && showOverlayLeft && (
             <div className="absolute top-4 left-4 z-50 pointer-events-auto">
               <LiveDataPanel />
             </div>
           )}
           
           {/* v3.20: Sköll-Track Gen-2 HUD */}
-          {showMLForecast && activeModule === 'BRIDGE' && !showMissionControl && !showDataDashboard && !boardedVehicle && !surfaceMode && (
+          {showMLForecast && activeModule === 'BRIDGE' && !showMissionControl && !showDataDashboard && !boardedVehicle && !surfaceMode && showOverlayLeft && (
             <div className="absolute top-4 left-4 max-w-sm z-50 pointer-events-auto">
               <NeuralForecastCard liveData={null} />
             </div>
           )}
           
           {/* v3.0: KP Trend Chart (bottom center) */}
-          {showKpTrend && activeModule === 'BRIDGE' && !showMissionControl && !showDataDashboard && !boardedVehicle && !surfaceMode && (
+          {showKpTrend && activeModule === 'BRIDGE' && !showMissionControl && !showDataDashboard && !boardedVehicle && !surfaceMode && showOverlayBottom && (
             <div className="absolute bottom-20 left-1/2 transform -translate-x-1/2 z-50 pointer-events-auto">
               <KpTrendChart />
             </div>
           )}
           
           {/* v3.0: Notification System */}
-          <div className="absolute top-4 right-4 z-[60] pointer-events-auto">
+          {showOverlayRight && <div className="absolute top-4 right-4 z-[60] pointer-events-auto">
             <NotificationSystem />
-          </div>
+          </div>}
+
+          {/* Starboard telemetry dock */}
+          {activeModule === 'BRIDGE' && !showMissionControl && !surfaceMode && !boardedVehicle && showOverlayRight && (
+            <RightOverlayDock />
+          )}
           
           {/* v3.6: CommArray (Social Links Portal) - Top Right */}
-          {!showMissionControl && (
+          {!showMissionControl && showOverlayRight && (
             <div className="absolute top-4 right-20 z-[900] pointer-events-auto">
               <CommArray />
             </div>
           )}
           
           {/* v3.6/v3.18: NeuralLink (Search Bar + Peak View) - Top Center */}
-          {!showMissionControl && (
+          {!showMissionControl && showOverlayRight && (
             <NeuralLink
               planets={PLANETS}
               cities={CITIES}
@@ -1040,7 +1247,7 @@ function AppInner() {
                 setFocusedBody('Earth');
                 setTimeout(() => {
                   setSurfaceMode(true);
-                  setViewingLocation({ lat: peakLocation.lat, lon: peakLocation.lon, name: peakLocation.name });
+                  setViewingLocation({ lat: peakLocation.lat, lon: peakLocation.lon, name: peakLocation.name, isUserLocation: false });
                 }, 600);
               } : undefined}
               onSetHomeStation={() => {
@@ -1064,7 +1271,7 @@ function AppInner() {
                 if (type === 'planet') {
                   handleTravel(item.name);
                 } else {
-                  handleTravel('Earth', item);
+                  handleTravel('Earth', { ...item, isUserLocation: false });
                 }
               }}
             />
@@ -1082,8 +1289,8 @@ function AppInner() {
                 handleTravel(planet.name);
                 setShowRadialMenu(false);
               }}
-              onCitySelect={(city: GeoCoord) => {
-                handleTravel('Earth', city);
+              onCitySelect={(city) => {
+                handleTravel('Earth', { ...city, isUserLocation: false });
                 setShowRadialMenu(false);
               }}
             />
@@ -1098,10 +1305,11 @@ function AppInner() {
                 if (location.type === 'planet') {
                   handleTravel(location.id);
                 } else {
-                  handleTravel('Earth', { 
-                    name: location.name, 
-                    lat: location.coordinates?.lat || 0, 
-                    lon: location.coordinates?.lon || 0 
+                  handleTravel('Earth', {
+                    name: location.name,
+                    lat: location.coordinates?.lat || 0,
+                    lon: location.coordinates?.lon || 0,
+                    isUserLocation: false,
                   });
                   setSelectedCity({
                     name: location.name,
@@ -1133,10 +1341,15 @@ function AppInner() {
             </div>
           )}
           
+          </>
+          )}
+
           {/* LAYER Z-999: Loading Screen (Highest z-index) */}
           <div className="absolute inset-0 z-[999] pointer-events-none">
             <LoadingScreen isLoading={isLoading} progress={loadingProgress} />
           </div>
+          </Html>
+        </Canvas>
         </div>
       )}
 
@@ -1146,11 +1359,49 @@ function AppInner() {
   );
 }
 
-// Main export wraps with GameProvider
 export default function App() {
+  return <AppInner />;
+}
+
+type OverlayToggle = {
+  key: string;
+  label: string;
+  active: boolean;
+  onToggle: () => void;
+};
+
+function HexControlPad({
+  title,
+  positionClass,
+  toggles,
+}: {
+  title: string;
+  positionClass: string;
+  toggles: OverlayToggle[];
+}) {
   return (
-    <GameProvider>
-      <AppInner />
-    </GameProvider>
+    <div className={`absolute z-[85] pointer-events-auto ${positionClass}`}>
+      <div className="rounded-xl border border-cyan-500/30 bg-black/70 px-2 py-2 backdrop-blur-md shadow-[0_0_20px_rgba(34,211,238,0.2)]">
+        <div className="mb-1 px-1 text-[9px] font-mono uppercase tracking-[0.22em] text-cyan-300">{title}</div>
+        <div className="grid grid-cols-3 gap-1.5">
+          {toggles.map((toggle) => (
+            <button
+              key={toggle.key}
+              onClick={toggle.onToggle}
+              title={toggle.label}
+              className={`h-8 w-8 text-[9px] font-mono transition-all ${toggle.active ? 'text-cyan-100' : 'text-cyan-500/70 hover:text-cyan-300'}`}
+              style={{
+                clipPath: 'polygon(25% 8%, 75% 8%, 100% 50%, 75% 92%, 25% 92%, 0% 50%)',
+                background: toggle.active ? 'rgba(8,145,178,0.6)' : 'rgba(8,145,178,0.18)',
+                border: `1px solid ${toggle.active ? 'rgba(34,211,238,0.85)' : 'rgba(34,211,238,0.35)'}`,
+                boxShadow: toggle.active ? '0 0 12px rgba(34,211,238,0.45)' : 'none',
+              }}
+            >
+              {toggle.key}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }

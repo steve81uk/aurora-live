@@ -6,12 +6,14 @@ interface MissionControlViewProps {
   kpData?: KpIndexData;
   solarWind?: SolarWind;
   currentDate: Date;
+  onExit?: () => void;
 }
 
 export default function MissionControlView({
   kpData,
   solarWind,
-  currentDate
+  currentDate,
+  onExit
 }: MissionControlViewProps) {
   
   // Novel Formula 1: Solar Wind Momentum Index
@@ -63,6 +65,14 @@ export default function MissionControlView({
 
   return (
     <div className="absolute inset-0 bg-gradient-to-br from-black via-slate-900 to-black overflow-hidden">
+      {onExit && (
+        <button
+          onClick={onExit}
+          className="absolute top-4 right-4 z-10 px-4 py-2 border border-cyan-500/40 bg-black/70 hover:bg-black/85 rounded-md text-xs font-mono tracking-wider text-cyan-300 hover:text-cyan-100 transition-all"
+        >
+          RETURN TO BRIDGE
+        </button>
+      )}
       {/* Grid Background */}
       <div 
         className="absolute inset-0 opacity-10"

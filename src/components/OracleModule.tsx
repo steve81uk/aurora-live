@@ -3,7 +3,7 @@
  * 2D dashboard with AI predictions, metrics, and Grid Guardian scores
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Area, AreaChart } from 'recharts';
 import { motion } from 'framer-motion';
 import { Activity, Wind, Zap, Thermometer, Radio } from 'lucide-react';
@@ -120,7 +120,7 @@ function GridGuardianGauge({ score }: { score: number }) {
   );
 }
 
-export function OracleModule() {
+export function OracleModule({ onClose }: { onClose?: () => void }) {
   const { data, isLoading, dataAge } = useLiveSpaceWeather();
   const [forecastData, setForecastData] = useState<any[]>([]);
   const [gridScore, setGridScore] = useState(85);
@@ -159,6 +159,28 @@ export function OracleModule() {
   const isHighKp = kpValue > 5;
   const hasActiveFlare = isSolarFlareActive(data);
 
+  const foresight = useMemo(() => {
+    const speed = data?.solarWind?.speed || 400;
+    const bz = data?.solarWind?.bz || 0;
+    const flareClass = (data?.solar?.xrayFlux || 'A1.0')[0];
+    const flareScoreMap: Record<string, number> = { A: 1, B: 2, C: 3, M: 5, X: 7 };
+    const flareScore = (flareScoreMap[flareClass] || 1) * 10;
+    const dragRisk = Math.min(100, Math.max(0, (speed - 350) * 0.15 + kpValue * 4));
+    const commsRisk = Math.min(100, Math.max(0, flareScore + Math.max(0, -bz) * 3));
+    const gridRisk = Math.min(100, Math.max(0, kpValue * 10 + (speed - 400) * 0.1));
+    return { dragRisk, commsRisk, gridRisk };
+  }, [data, kpValue]);
+
+  const stressSeries = useMemo(() => {
+    return forecastData.map((point) => {
+      const value = (point.actual ?? point.predicted ?? 3) as number;
+      return {
+        time: point.time,
+        stress: Math.min(100, Math.max(0, (value / 9) * 100))
+      };
+    });
+  }, [forecastData]);
+
   return (
     <div className="w-full max-w-6xl mx-auto p-4 md:p-8 lg:p-12 h-full overflow-y-auto pointer-events-auto wolf-scroll obsidian-bg">
       {/* Header */}
@@ -171,18 +193,28 @@ export function OracleModule() {
             Wolf-Senses • Neural Forecast • Grid Guardian
           </p>
         </div>
-        <DataExportButton
-          data={{
-            kpIndex: data?.kpIndex,
-            solarWind: data?.solarWind,
-            solar: data?.solar,
-            gridScore,
-            forecastData,
-            timestamp: new Date().toISOString()
-          }}
-          filename="oracle-metrics"
-          label="ORACLE DATA"
-        />
+        <div className="flex items-center gap-2">
+          {onClose && (
+            <button
+              onClick={onClose}
+              className="px-3 py-2 border border-cyan-500/40 bg-black/70 hover:bg-black/85 rounded text-xs font-mono tracking-wider text-cyan-300"
+            >
+              RETURN TO BRIDGE
+            </button>
+          )}
+          <DataExportButton
+            data={{
+              kpIndex: data?.kpIndex,
+              solarWind: data?.solarWind,
+              solar: data?.solar,
+              gridScore,
+              forecastData,
+              timestamp: new Date().toISOString()
+            }}
+            filename="oracle-metrics"
+            label="ORACLE DATA"
+          />
+        </div>
       </header>
 
       {/* Wolf-Senses Grid */}
@@ -321,6 +353,40 @@ export function OracleModule() {
               <line y1="5" y2="5" stroke="#f59e0b" strokeDasharray="3 3" />
               <line y1="7" y2="7" stroke="#ef4444" strokeDasharray="3 3" />
             </AreaChart>
+          </ResponsiveContainer>
+        </div>
+
+        {/* Foresight Matrix */}
+        <div className="holo-card p-6">
+          <h2 className="aurora-text-static font-mono text-lg uppercase tracking-widest mb-4 flex items-center gap-2">
+            <Radio size={20} />
+            Foresight Matrix
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+            <div className="metric-panel holo-card">
+              <div className="metric-label">Atmospheric Drag Risk</div>
+              <div className="metric-value text-amber-300">{foresight.dragRisk.toFixed(0)}%</div>
+              <div className="text-xs text-gray-500 mt-1">LEO decay sensitivity</div>
+            </div>
+            <div className="metric-panel holo-card">
+              <div className="metric-label">Comms Disruption</div>
+              <div className="metric-value text-red-400">{foresight.commsRisk.toFixed(0)}%</div>
+              <div className="text-xs text-gray-500 mt-1">HF blackout probability</div>
+            </div>
+            <div className="metric-panel holo-card">
+              <div className="metric-label">Grid Instability</div>
+              <div className="metric-value text-cyan-300">{foresight.gridRisk.toFixed(0)}%</div>
+              <div className="text-xs text-gray-500 mt-1">Transformer stress</div>
+            </div>
+          </div>
+          <ResponsiveContainer width="100%" height={220}>
+            <LineChart data={stressSeries}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#1f2937" />
+              <XAxis dataKey="time" stroke="#6b7280" tick={{ fontSize: 10 }} />
+              <YAxis stroke="#6b7280" tick={{ fontSize: 10 }} domain={[0, 100]} />
+              <Tooltip contentStyle={{ backgroundColor: 'rgba(0,0,0,0.9)', border: '1px solid #06b6d4', fontFamily: 'monospace' }} />
+              <Line type="monotone" dataKey="stress" stroke="#06b6d4" strokeWidth={2} dot={false} name="Geomagnetic Stress" />
+            </LineChart>
           </ResponsiveContainer>
         </div>
 

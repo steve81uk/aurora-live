@@ -7,6 +7,9 @@ import { UniverseBackground } from './UniverseBackground';
 interface SurfaceViewProps {
   location?: { name: string; lat: number; lon: number };
   auroraData?: any;
+  kpValue?: number;
+  planetName?: string;
+  currentDate?: Date;
   onExit?: () => void;
   onReturnToBridge?: () => void;
 }
@@ -15,13 +18,14 @@ interface SurfaceViewProps {
  * SurfaceView - First-person view from planet surface
  * Look up at stars, aurora, and atmosphere with PointerLockControls
  */
-export default function SurfaceView({ location, auroraData, onExit, onReturnToBridge }: SurfaceViewProps) {
+export default function SurfaceView({ location, auroraData, kpValue, planetName, currentDate, onExit, onReturnToBridge }: SurfaceViewProps) {
   const auroraRef = useRef<THREE.Mesh>(null);
   const [isLocked, setIsLocked] = useState(false);
   const controlsRef = useRef<any>(null);
   
-  const kpValue = auroraData?.kpIndex?.kpValue || 3;
-  const currentDate = new Date();
+  const effectiveKp = kpValue ?? auroraData?.kpIndex?.kpValue ?? 3;
+  const effectiveDate = currentDate ?? new Date();
+  const displayBody = planetName || (location?.name?.includes('Surface') ? location.name.replace(' Surface', '') : 'Earth');
 
   // Listen for ESC key to unlock
   useEffect(() => {
@@ -70,13 +74,13 @@ export default function SurfaceView({ location, auroraData, onExit, onReturnToBr
       </mesh>
 
       {/* Aurora Curtains (Above the user's head at Y=50) */}
-      {kpValue > 3 && (
+      {effectiveKp > 3 && (
         <mesh ref={auroraRef} position={[0, 50, -100]}>
           <planeGeometry args={[150, 40, 32, 16]} />
           <meshBasicMaterial
-            color={kpValue > 6 ? "#ff00ff" : "#00ff88"}
+            color={effectiveKp > 6 ? "#ff00ff" : "#00ff88"}
             transparent
-            opacity={0.4 + (kpValue - 3) * 0.1}
+            opacity={0.4 + (effectiveKp - 3) * 0.1}
             side={THREE.DoubleSide}
             blending={THREE.AdditiveBlending}
           />
@@ -136,8 +140,11 @@ export default function SurfaceView({ location, auroraData, onExit, onReturnToBr
           <div className="text-white text-sm opacity-70">
             Lat: {location?.lat.toFixed(2)}° | Lon: {location?.lon.toFixed(2)}°
           </div>
+          <div className="text-cyan-300 text-sm mt-2">
+            Body: {displayBody} • Date: {effectiveDate.toLocaleString('en-GB')}
+          </div>
           <div className="text-green-400 text-lg mt-4">
-            Kp Index: {kpValue.toFixed(1)} | {kpValue > 5 ? 'AURORA VISIBLE!' : 'Clear Sky'}
+            Kp Index: {effectiveKp.toFixed(1)} | {effectiveKp > 5 ? 'AURORA VISIBLE!' : 'Clear Sky'}
           </div>
         </div>
       </Html>

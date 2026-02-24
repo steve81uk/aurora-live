@@ -10,11 +10,48 @@ const API_KEYS = {
 };
 
 const API_ENDPOINTS = {
-  noaaSwpc: import.meta.env.VITE_NOAA_SWPC_URL || 'https://services.swpc.noaa.gov/json/',
-  celestrak: import.meta.env.VITE_CELESTRAK_URL || 'https://celestrak.org/NORAD/elements/',
+  noaaSwpc: import.meta.env.VITE_NOAA_SWPC_URL || '/api/noaa/json/',
+  celestrak: import.meta.env.VITE_CELESTRAK_URL || '/api/celestrak/NORAD/elements/',
   kyoto: import.meta.env.VITE_KYOTO_MAGNETOMETER_URL,
   horizons: import.meta.env.VITE_NASA_HORIZONS_URL || 'https://ssd.jpl.nasa.gov/api/horizons.api'
 };
+const ENABLE_CELESTRAK_FETCH = import.meta.env.VITE_ENABLE_CELESTRAK_FETCH === 'true';
+
+function getFallbackSatellites(): SpaceState['satellites'] {
+  return {
+    iss: {
+      position: [0, 0, 408],
+      velocity: 7.66,
+      altitude: 408
+    },
+    jwst: {
+      position: [0.01, 0, 0],
+      distance: 0.01
+    },
+    voyager1: {
+      distance: 164.7,
+      velocity: 17,
+      signalDelay: 22.8
+    },
+    voyager2: {
+      distance: 137.4,
+      velocity: 15.4,
+      signalDelay: 19.0
+    }
+  };
+}
+
+async function safeJson<T>(url: string, fallback: T): Promise<T> {
+  try {
+    const response = await fetch(url, { cache: 'no-store' });
+    if (!response.ok) return fallback;
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) return fallback;
+    return (await response.json()) as T;
+  } catch {
+    return fallback;
+  }
+}
 
 // Unified Space State Interface
 export interface SpaceState {
@@ -90,69 +127,71 @@ export interface SpaceState {
  * Fetch NOAA SWPC data
  */
 async function fetchNOAA(): Promise<Partial<SpaceState>> {
-  try {
-    const [rtsw, forecast, alerts] = await Promise.all([
-      fetch(`${API_ENDPOINTS.noaaSwpc}rtsw/rtsw_mag_1m.json`).then(r => r.json()),
-      fetch(`${API_ENDPOINTS.noaaSwpc}ovation_aurora_latest.json`).then(r => r.json()),
-      fetch(`${API_ENDPOINTS.noaaSwpc}alerts.json`).then(r => r.json())
-    ]);
+  const [rtsw] = await Promise.all([
+    safeJson<any[]>(`${API_ENDPOINTS.noaaSwpc}rtsw/rtsw_mag_1m.json`, []),
+    safeJson<any>(`${API_ENDPOINTS.noaaSwpc}ovation_aurora_latest.json`, {}),
+    safeJson<any[]>(`/api/noaa/products/alerts.json`, [])
+  ]);
 
-    const latest = rtsw[rtsw.length - 1];
+  const latest = rtsw[rtsw.length - 1] || {};
+  const kpCurrent = parseFloat(latest?.kp_index || latest?.kp || 3) || 3;
 
-    return {
-      solar: {
-        kpIndex: parseFloat(latest?.kp_index || 3),
-        solarWind: {
-          speed: parseFloat(latest?.speed || 400),
-          density: parseFloat(latest?.density || 5),
-          temperature: parseFloat(latest?.temperature || 100000),
-          bz: parseFloat(latest?.bz_gsm || 0),
-          bt: parseFloat(latest?.bt || 5)
-        },
-        xrayFlux: 'C1.0', // Parse from alerts
-        sunspotNumber: 150, // Parse from solar cycle data
-        solarFluxF107: 150,
-        geomagneticStorm: {
-          level: 'G1',
-          probability: 30
-        },
-        solarRadiationStorm: {
-          level: 'S1',
-          probability: 10
-        },
-        radioBlackout: {
-          level: 'R1',
-          active: false
-        }
+  return {
+    solar: {
+      kpIndex: kpCurrent,
+      solarWind: {
+        speed: parseFloat(latest?.speed || latest?.wind_speed || 400),
+        density: parseFloat(latest?.density || 5),
+        temperature: parseFloat(latest?.temperature || 100000),
+        bz: parseFloat(latest?.bz_gsm || latest?.bz || 0),
+        bt: parseFloat(latest?.bt || 5)
       },
-      magnetosphere: {
-        kpCurrent: parseFloat(latest?.kp_index || 3),
-        kpForecast: [3, 3, 4, 4, 3, 3, 2],
-        disturbance: getDisturbanceLevel(parseFloat(latest?.kp_index || 3)),
-        magnetopauseDistance: 10,
-        bowShockDistance: 14
+      xrayFlux: 'C1.0',
+      sunspotNumber: 150,
+      solarFluxF107: 150,
+      geomagneticStorm: {
+        level: 'G1',
+        probability: 30
+      },
+      solarRadiationStorm: {
+        level: 'S1',
+        probability: 10
+      },
+      radioBlackout: {
+        level: 'R1',
+        active: false
       }
-    };
-  } catch (error) {
-    console.error('NOAA fetch error:', error);
-    return {};
-  }
+    },
+    magnetosphere: {
+      kpCurrent,
+      kpForecast: [3, 3, 4, 4, 3, 3, 2],
+      disturbance: getDisturbanceLevel(kpCurrent),
+      magnetopauseDistance: 10,
+      bowShockDistance: 14
+    }
+  };
 }
 
 /**
  * Fetch CelesTrak satellite data
  */
 async function fetchCelesTrak(): Promise<Partial<SpaceState>> {
+  if (!ENABLE_CELESTRAK_FETCH) {
+    return { satellites: getFallbackSatellites() };
+  }
+
   try {
     // ISS tracking
-    const issData = await fetch(
-      `${API_ENDPOINTS.celestrak}gp.php?INTDES=1998-067&FORMAT=JSON-PRETTY`
-    ).then(r => r.json());
+    const issData = await safeJson<any[]>(
+      `${API_ENDPOINTS.celestrak}gp.php?INTDES=1998-067&FORMAT=JSON-PRETTY`,
+      []
+    );
 
     // JWST tracking (if available)
-    const jwstData = await fetch(
-      `${API_ENDPOINTS.celestrak}gp.php?INTDES=2021-130&FORMAT=JSON-PRETTY`
-    ).then(r => r.json()).catch(() => null);
+    const jwstData = await safeJson<any[]>(
+      `${API_ENDPOINTS.celestrak}gp.php?INTDES=2021-130&FORMAT=JSON-PRETTY`,
+      []
+    );
 
     return {
       satellites: {
@@ -181,7 +220,7 @@ async function fetchCelesTrak(): Promise<Partial<SpaceState>> {
     };
   } catch (error) {
     console.error('CelesTrak fetch error:', error);
-    return {};
+    return { satellites: getFallbackSatellites() };
   }
 }
 
@@ -344,11 +383,27 @@ export async function fetchSpaceState(): Promise<SpaceState> {
       }
     };
 
+    const fallback = createFallbackState();
+    const solar = {
+      ...fallback.solar,
+      ...(noaaData.solar || {}),
+      solarWind: {
+        ...fallback.solar.solarWind,
+        ...(noaaData.solar?.solarWind || {}),
+      },
+    };
+    const magnetosphere = {
+      ...fallback.magnetosphere,
+      ...(noaaData.magnetosphere || {}),
+    };
+
     const merged: Partial<SpaceState> = {
       timestamp: new Date(),
-      ...noaaData,
+      solar,
       satellites,
-      magnetosphere: noaaData.magnetosphere
+      magnetosphere,
+      aurora: fallback.aurora,
+      ml: fallback.ml,
     };
 
     // Calculate aurora parameters
@@ -358,7 +413,14 @@ export async function fetchSpaceState(): Promise<SpaceState> {
     // ML predictions
     merged.ml = predictKpWithML(merged);
 
-    return merged as SpaceState;
+    return {
+      timestamp: merged.timestamp || fallback.timestamp,
+      solar: merged.solar || fallback.solar,
+      satellites: merged.satellites || fallback.satellites,
+      magnetosphere: merged.magnetosphere || fallback.magnetosphere,
+      aurora: merged.aurora || fallback.aurora,
+      ml: merged.ml || fallback.ml,
+    };
   } catch (error) {
     console.error('DataBridge fetch error:', error);
     // Return fallback state

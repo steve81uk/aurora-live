@@ -35,7 +35,7 @@ export function useNASAFireballs(limit: number = 20) {
       try {
         setLoading(true);
         const response = await fetch(
-          `https://ssd-api.jpl.nasa.gov/fireball.api?limit=${limit}&req-loc=true`
+          `/api/jpl/fireball.api?limit=${limit}&req-loc=true`
         );
 
         if (!response.ok) {

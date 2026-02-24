@@ -13,6 +13,7 @@ interface ChronosModuleProps {
   onDateSelect?: (date: Date) => void;
   currentDate?: Date;
   kpValue?: number;
+  onClose?: () => void;
 }
 
 interface HistoricalEvent {
@@ -25,7 +26,7 @@ interface HistoricalEvent {
   severity: 'extreme' | 'severe' | 'moderate';
 }
 
-export function ChronosModule({ onDateSelect, currentDate = new Date(), kpValue = 3 }: ChronosModuleProps) {
+export function ChronosModule({ onDateSelect, currentDate = new Date(), kpValue = 3, onClose }: ChronosModuleProps) {
   const [selectedEvent, setSelectedEvent] = useState<HistoricalEvent | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
@@ -96,17 +97,27 @@ export function ChronosModule({ onDateSelect, currentDate = new Date(), kpValue 
             Solar Storm Archive • Time Navigation • Historical Events
           </p>
         </div>
-        <DataExportButton
-          data={{
-            currentDate: currentDate.toISOString(),
-            selectedEvent,
-            historicalEvents,
-            kpValue,
-            playbackSpeed
-          }}
-          filename="chronos-archive"
-          label="CHRONOS DATA"
-        />
+        <div className="flex items-center gap-2">
+          {onClose && (
+            <button
+              onClick={onClose}
+              className="px-3 py-2 border border-cyan-500/40 bg-black/70 hover:bg-black/85 rounded text-xs font-mono tracking-wider text-cyan-300"
+            >
+              RETURN TO BRIDGE
+            </button>
+          )}
+          <DataExportButton
+            data={{
+              currentDate: currentDate.toISOString(),
+              selectedEvent,
+              historicalEvents,
+              kpValue,
+              playbackSpeed
+            }}
+            filename="chronos-archive"
+            label="CHRONOS DATA"
+          />
+        </div>
       </header>
 
       {/* Solar Storm Archive */}
@@ -262,13 +273,13 @@ export function ChronosModule({ onDateSelect, currentDate = new Date(), kpValue 
                   <div className="absolute inset-x-4 top-1/2 -translate-y-1/2 h-2 bg-gray-800 rounded-full overflow-hidden">
                     <div 
                       className="h-full bg-gradient-to-r from-cyan-500 to-purple-500 rounded-full"
-                      style={{ width: isPlaying ? '60%' : '0%', transition: 'width 0.3s' }}
+                      style={{ inlineSize: isPlaying ? '60%' : '0%', transition: 'inline-size 0.3s' }}
                     />
                   </div>
                   {/* Playhead */}
                   <div 
                     className="absolute top-1/2 -translate-y-1/2 w-1 h-24 bg-cyan-400 shadow-[0_0_20px_rgba(6,182,212,0.8)]"
-                    style={{ left: isPlaying ? '60%' : '16px', transition: 'left 0.3s' }}
+                    style={{ insetInlineStart: isPlaying ? '60%' : '16px', transition: 'inset-inline-start 0.3s' }}
                   />
                 </div>
 

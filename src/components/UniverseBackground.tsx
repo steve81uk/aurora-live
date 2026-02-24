@@ -1,15 +1,28 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { TextureLoader, BackSide, Points, ShaderMaterial, AdditiveBlending } from 'three';
-import { useLoader } from '@react-three/fiber';
+import { TextureLoader, BackSide, Points, ShaderMaterial, AdditiveBlending, type Texture } from 'three';
 
 export function UniverseBackground() {
-  let texture = null;
-  try {
-    texture = useLoader(TextureLoader, '/textures/2k_stars_milky_way.jpg');
-  } catch (e) {
-    console.warn("Milky Way texture failed.");
-  }
+  const [texture, setTexture] = useState<Texture | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loader = new TextureLoader();
+    loader.load(
+      '/textures/2k_stars_milky_way.jpg',
+      (loaded) => {
+        if (!cancelled) setTexture(loaded);
+      },
+      undefined,
+      () => {
+        if (!cancelled) setTexture(null);
+      }
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <group>
@@ -26,7 +39,7 @@ export function UniverseBackground() {
       {/* 2. Optimised Starfield (Points with Shader) - RESTORED */}
       <StarField count={8000} radius={60000} />
       
-      {/* 3. Constellation Lines - REMOVED for NASA transparency */}
+      {/* 3. Line overlays removed for NASA transparency */}
     </group>
   );
 }

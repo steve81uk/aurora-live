@@ -35,14 +35,14 @@ export interface Planet {
 // ==================== PLANETS ====================
 
 export const PLANETS: Planet[] = [
-  { name: 'Mercury', body: Astronomy.Body.Mercury, radius: 0.4, texture: 'textures/2k_mercury.jpg', temp: '430°C', gravity: '0.38g', day: '59d', distance: '0.39 AU', type: 'Terrestrial' },
-  { name: 'Venus', body: Astronomy.Body.Venus, radius: 0.9, texture: 'textures/2k_venus_surface.jpg', temp: '462°C', gravity: '0.9g', day: '243d', distance: '0.72 AU', type: 'Terrestrial' },
-  { name: 'Earth', body: Astronomy.Body.Earth, radius: 1.0, texture: 'textures/8k_earth_daymap.jpg', temp: '15°C', gravity: '1.0g', day: '24h', distance: '1.0 AU', type: 'Terrestrial' },
-  { name: 'Mars', body: Astronomy.Body.Mars, radius: 0.5, texture: 'textures/2k_mars.jpg', temp: '-63°C', gravity: '0.38g', day: '24h 37m', distance: '1.52 AU', type: 'Terrestrial' },
-  { name: 'Jupiter', body: Astronomy.Body.Jupiter, radius: 2.5, texture: 'textures/2k_jupiter.jpg', temp: '-145°C', gravity: '2.4g', day: '10h', distance: '5.2 AU', type: 'Gas Giant' },
-  { name: 'Saturn', body: Astronomy.Body.Saturn, radius: 2.2, texture: 'textures/2k_saturn.jpg', temp: '-178°C', gravity: '1.1g', day: '11h', distance: '9.5 AU', type: 'Gas Giant' },
-  { name: 'Uranus', body: Astronomy.Body.Uranus, radius: 1.8, texture: 'textures/2k_uranus.jpg', temp: '-224°C', gravity: '0.9g', day: '17h', distance: '19.2 AU', type: 'Ice Giant' },
-  { name: 'Neptune', body: Astronomy.Body.Neptune, radius: 1.7, texture: 'textures/2k_neptune.jpg', temp: '-214°C', gravity: '1.1g', day: '16h', distance: '30 AU', type: 'Ice Giant' },
+  { name: 'Mercury', body: Astronomy.Body.Mercury, radius: 0.4, texture: '/textures/2k_mercury.jpg', temp: '430°C', gravity: '0.38g', day: '59d', distance: '0.39 AU', type: 'Terrestrial' },
+  { name: 'Venus', body: Astronomy.Body.Venus, radius: 0.9, texture: '/textures/2k_venus_surface.jpg', temp: '462°C', gravity: '0.9g', day: '243d', distance: '0.72 AU', type: 'Terrestrial' },
+  { name: 'Earth', body: Astronomy.Body.Earth, radius: 1.0, texture: '/textures/8k_earth_daymap.jpg', temp: '15°C', gravity: '1.0g', day: '24h', distance: '1.0 AU', type: 'Terrestrial' },
+  { name: 'Mars', body: Astronomy.Body.Mars, radius: 0.5, texture: '/textures/2k_mars.jpg', temp: '-63°C', gravity: '0.38g', day: '24h 37m', distance: '1.52 AU', type: 'Terrestrial' },
+  { name: 'Jupiter', body: Astronomy.Body.Jupiter, radius: 2.5, texture: '/textures/2k_jupiter.jpg', temp: '-145°C', gravity: '2.4g', day: '10h', distance: '5.2 AU', type: 'Gas Giant' },
+  { name: 'Saturn', body: Astronomy.Body.Saturn, radius: 2.2, texture: '/textures/2k_saturn.jpg', temp: '-178°C', gravity: '1.1g', day: '11h', distance: '9.5 AU', type: 'Gas Giant' },
+  { name: 'Uranus', body: Astronomy.Body.Uranus, radius: 1.8, texture: '/textures/2k_uranus.jpg', temp: '-224°C', gravity: '0.9g', day: '17h', distance: '19.2 AU', type: 'Ice Giant' },
+  { name: 'Neptune', body: Astronomy.Body.Neptune, radius: 1.7, texture: '/textures/2k_neptune.jpg', temp: '-214°C', gravity: '1.1g', day: '16h', distance: '30 AU', type: 'Ice Giant' },
 ];
 
 // ==================== CITIES DATABASE (200+) ====================
@@ -168,4 +168,4 @@ export const CITIES: City[] = [
 
 // Total: 120+ cities with comprehensive global coverage
 
-export default { PLANETS, CITIES };
+export const CELESTIAL_DATA = { PLANETS, CITIES };

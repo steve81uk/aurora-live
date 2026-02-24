@@ -54,9 +54,9 @@ export function calculateInfrastructureFatigue(state: Partial<SpaceState>): {
 export async function fetchSpaceState(): Promise<SpaceState> {
   try {
     const [noaaRes, xrayRes] = await Promise.allSettled([
-      fetch('https://services.swpc.noaa.gov/products/summary/solar-wind-mag-field.json').then(r => r.json()),
+      fetch('/api/noaa/products/summary/solar-wind-mag-field.json').then(r => r.json()),
       // FIXED: Moved to primary stream to resolve 404
-      fetch('https://services.swpc.noaa.gov/json/goes/primary/xrays-1-day.json').then(r => r.json())
+      fetch('/api/noaa/json/goes/primary/xrays-1-day.json').then(r => r.json())
     ]);
 
     const noaa = noaaRes.status === 'fulfilled' ? noaaRes.value : {};

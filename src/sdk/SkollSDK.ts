@@ -21,6 +21,7 @@ import type {
   NeuralForecast,
   SpaceWeatherSnapshot,
   FeatureVector,
+  ForecastAlert,
 } from '../ml/types';
 
 export class SkollSDK {
@@ -200,6 +201,7 @@ export class SkollSDK {
       solarWindDensity: this.generateHistory(currentDensity, 3),
       magneticFieldBz: this.generateHistory(currentBz, 4),
       magneticFieldBt: this.generateHistory(currentBt, 2),
+      kpIndex: this.generateHistory(3.5, 1.2),
       newellCouplingHistory: this.generateHistory(5000, 3000),
       alfvenVelocityHistory: this.generateHistory(50, 20),
       syzygyIndex: 0.3,

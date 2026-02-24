@@ -58,8 +58,8 @@ export function useLiveSpaceWeather(): UseLiveSpaceWeatherReturn {
     // Subscribe to updates
     const unsubscribe = subscribe(handleDataUpdate);
     
-    // Start auto-refresh if not already running
-    startAutoRefresh(handleDataUpdate);
+    // Start singleton auto-refresh loop
+    startAutoRefresh();
 
     // Cleanup on unmount
     return () => {

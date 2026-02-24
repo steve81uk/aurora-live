@@ -43,7 +43,7 @@ export default function Voyager1({ onBodyFocus, focusedBody }: Voyager1Props) {
   const AU_TO_SCREEN_UNITS = 40;
   const distance = 159 * AU_TO_SCREEN_UNITS; // Way out there!
 
-  // Position in interstellar space (roughly in direction of constellation Ophiuchus)
+  // Position in interstellar space (roughly along the solar apex direction)
   const position = new THREE.Vector3(distance * 0.7, distance * 0.3, distance * 0.6);
 
   return (

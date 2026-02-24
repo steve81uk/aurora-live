@@ -3,10 +3,33 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  server: {
+    proxy: {
+      '/api/noaa': {
+        target: 'https://services.swpc.noaa.gov',
+        changeOrigin: true,
+        secure: true,
+        rewrite: (path) => path.replace(/^\/api\/noaa/, ''),
+      },
+      '/api/jpl': {
+        target: 'https://ssd-api.jpl.nasa.gov',
+        changeOrigin: true,
+        secure: true,
+        rewrite: (path) => path.replace(/^\/api\/jpl/, ''),
+      },
+      '/api/celestrak': {
+        target: 'https://celestrak.org',
+        changeOrigin: true,
+        secure: true,
+        rewrite: (path) => path.replace(/^\/api\/celestrak/, ''),
+      },
+    },
+  },
   plugins: [
     react(),
     VitePWA({
+      disable: mode === 'development',
       registerType: 'autoUpdate',
       manifest: {
         name: 'Aetheris - Real-Time Space Weather',
@@ -59,5 +82,5 @@ export default defineConfig({
       }
     })
   ],
-})
+}))
 

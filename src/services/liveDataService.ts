@@ -40,26 +40,34 @@ let refreshInterval: number | null = null;
 let currentData: LiveSpaceWeatherData | null = null;
 let listeners: Array<(data: LiveSpaceWeatherData) => void> = [];
 let isRefreshing = false;
+const NOAA_BASE = import.meta.env.VITE_NOAA_PROXY_BASE || '/api/noaa';
+
+async function fetchJsonWithFallback<T>(url: string, fallback: T): Promise<T> {
+  try {
+    const response = await fetch(url, { cache: 'no-store' });
+    if (!response.ok) {
+      throw new Error(`Request failed (${response.status})`);
+    }
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      throw new Error(`Unexpected content type: ${contentType}`);
+    }
+    return (await response.json()) as T;
+  } catch {
+    return fallback;
+  }
+}
 
 /**
  * Fetch real-time Kp Index from NOAA SWPC
  */
 async function fetchKpData(): Promise<{ kp: number; planetaryA: number }> {
-  try {
-    const response = await fetch('https://services.swpc.noaa.gov/json/planetary_k_index_1m.json');
-    if (!response.ok) throw new Error(`KP API failed: ${response.status}`);
-    
-    const data = await response.json();
-    const latest = data[data.length - 1];
-    
-    return {
-      kp: parseFloat(latest.kp_index) || 3,
-      planetaryA: parseFloat(latest.a_running) || 10
-    };
-  } catch (error) {
-    console.warn('KP fetch failed:', error);
-    return { kp: 3, planetaryA: 10 };
-  }
+  const data = await fetchJsonWithFallback<any[]>(`${NOAA_BASE}/json/planetary_k_index_1m.json`, []);
+  const latest = data[data.length - 1] || {};
+  return {
+    kp: parseFloat(latest.kp_index) || 3,
+    planetaryA: parseFloat(latest.a_running) || 10
+  };
 }
 
 /**
@@ -73,13 +81,9 @@ async function fetchNOAAAlertsData(): Promise<Array<{
   timestamp: string;
   localTime: string;
 }>> {
-  try {
-    const response = await fetch('https://services.swpc.noaa.gov/json/alerts.json');
-    if (!response.ok) throw new Error(`NOAA alerts API failed: ${response.status}`);
-    
-    const rawAlerts = await response.json();
-    
-    return rawAlerts.slice(0, 10).map((alert: any, index: number) => {
+  const rawAlerts = await fetchJsonWithFallback<any[]>(`${NOAA_BASE}/products/alerts.json`, []);
+
+  return rawAlerts.slice(0, 10).map((alert: any, index: number) => {
       // Determine type from message
       let type: 'CME' | 'flare' | 'storm' | 'radiation' = 'storm';
       const msg = alert.message?.toLowerCase() || '';
@@ -102,92 +106,62 @@ async function fetchNOAAAlertsData(): Promise<Array<{
         hour12: true
       });
       
-      return {
-        id: `noaa-${index}-${Date.now()}`,
-        type,
-        severity,
-        message: alert.message || 'Unknown alert',
-        timestamp: alert.issue_datetime || new Date().toISOString(),
-        localTime
-      };
-    });
-  } catch (error) {
-    console.warn('NOAA alerts fetch failed:', error);
-    return [];
-  }
+    return {
+      id: `noaa-${index}-${Date.now()}`,
+      type,
+      severity,
+      message: alert.message || 'Unknown alert',
+      timestamp: alert.issue_datetime || new Date().toISOString(),
+      localTime
+    };
+  });
 }
 
 /**
  * Fetch real-time Solar Wind data from NOAA
  */
 async function fetchSolarWindData() {
-  try {
-    const response = await fetch('https://services.swpc.noaa.gov/json/rtsw/rtsw_wind_1m.json');
-    if (!response.ok) throw new Error(`Solar wind API failed: ${response.status}`);
-    
-    const data = await response.json();
-    const latest = data[data.length - 1];
-    
-    return {
-      speed: parseFloat(latest.wind_speed) || 400,
-      density: parseFloat(latest.density) || 5,
-      temperature: parseFloat(latest.temperature) || 100000,
-      bz: parseFloat(latest.bz) || 0,
-      bt: parseFloat(latest.bt) || 5
-    };
-  } catch (error) {
-    console.warn('Solar wind fetch failed:', error);
-    return { speed: 400, density: 5, temperature: 100000, bz: 0, bt: 5 };
-  }
+  const data = await fetchJsonWithFallback<any[]>(`${NOAA_BASE}/json/rtsw/rtsw_wind_1m.json`, []);
+  const latest = data[data.length - 1] || {};
+  return {
+    speed: parseFloat(latest.wind_speed) || 400,
+    density: parseFloat(latest.density) || 5,
+    temperature: parseFloat(latest.temperature) || 100000,
+    bz: parseFloat(latest.bz) || 0,
+    bt: parseFloat(latest.bt) || 5
+  };
 }
 
 /**
  * Fetch Solar Activity data (F10.7, sunspot number, X-ray)
  */
 async function fetchSolarActivity() {
-  try {
-    // F10.7 flux
-    const f107Response = await fetch('https://services.swpc.noaa.gov/json/f107_cm_flux.json');
-    const f107Data = await f107Response.json();
-    const latestF107 = f107Data[f107Data.length - 1];
-    
-    // X-ray flux
-    const xrayResponse = await fetch('https://services.swpc.noaa.gov/json/goes/primary/xray-flares-latest.json');
-    const xrayData = await xrayResponse.json();
-    const latestXray = xrayData[xrayData.length - 1];
-    
-    return {
-      solarFluxF107: parseFloat(latestF107.flux) || 150,
-      sunspotNumber: Math.floor((parseFloat(latestF107.flux) - 63) / 0.88) || 50, // Estimated from F10.7
-      xrayFlux: latestXray?.current_class || 'A1.0'
-    };
-  } catch (error) {
-    console.warn('Solar activity fetch failed:', error);
-    return { solarFluxF107: 150, sunspotNumber: 50, xrayFlux: 'A1.0' };
-  }
+  const [f107Data, xrayData] = await Promise.all([
+    fetchJsonWithFallback<any[]>(`${NOAA_BASE}/json/f107_cm_flux.json`, []),
+    fetchJsonWithFallback<any[]>(`${NOAA_BASE}/json/goes/primary/xray-flares-latest.json`, []),
+  ]);
+  const latestF107 = f107Data[f107Data.length - 1] || {};
+  const latestXray = xrayData[xrayData.length - 1] || {};
+
+  return {
+    solarFluxF107: parseFloat(latestF107.flux) || 150,
+    sunspotNumber: Math.floor((parseFloat(latestF107.flux) - 63) / 0.88) || 50,
+    xrayFlux: latestXray?.current_class || 'A1.0'
+  };
 }
 
 /**
  * Fetch active space weather alerts
  */
 async function fetchAlerts() {
-  try {
-    const response = await fetch('https://services.swpc.noaa.gov/products/alerts.json');
-    if (!response.ok) throw new Error(`Alerts API failed: ${response.status}`);
-    
-    const data = await response.json();
-    
-    return data.slice(0, 5).map((alert: any, idx: number) => ({
-      id: `alert-${Date.now()}-${idx}`,
-      type: categorizeAlert(alert.message),
-      severity: determineSeverity(alert.message),
-      message: alert.message,
-      timestamp: alert.issue_datetime
-    }));
-  } catch (error) {
-    console.warn('Alerts fetch failed:', error);
-    return [];
-  }
+  const data = await fetchJsonWithFallback<any[]>(`${NOAA_BASE}/products/alerts.json`, []);
+  return data.slice(0, 5).map((alert: any, idx: number) => ({
+    id: `alert-${Date.now()}-${idx}`,
+    type: categorizeAlert(alert.message),
+    severity: determineSeverity(alert.message),
+    message: alert.message,
+    timestamp: alert.issue_datetime
+  }));
 }
 
 function categorizeAlert(message: string): 'CME' | 'flare' | 'storm' | 'radiation' {
@@ -308,21 +282,20 @@ function getFallbackData(): LiveSpaceWeatherData {
  * Start auto-refresh with 60-second interval
  */
 export function startAutoRefresh(callback?: (data: LiveSpaceWeatherData) => void): void {
-  // Stop any existing interval
-  stopAutoRefresh();
-  
-  if (callback) {
+  if (callback && !listeners.includes(callback)) {
     listeners.push(callback);
   }
-  
-  // Initial fetch
+
+  if (refreshInterval) {
+    return;
+  }
+
   fetchLiveSpaceWeather();
-  
-  // Set up 60-second polling
+
   refreshInterval = setInterval(() => {
     fetchLiveSpaceWeather();
-  }, 60000); // 60 seconds
-  
+  }, 60000);
+
   console.log('🛰️ Live data auto-refresh started (60s interval)');
 }
 

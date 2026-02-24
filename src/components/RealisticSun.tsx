@@ -63,7 +63,7 @@ export function RealisticSun({ onBodyFocus, kpValue = 3 }: RealisticSunProps) {
     };
     
     fetchEnhancedData();
-    const interval = setInterval(fetchEnhancedData, 60000); // 60s refresh
+    const interval = setInterval(fetchEnhancedData, 5 * 60 * 1000); // 5m refresh
     
     return () => clearInterval(interval);
   }, []);

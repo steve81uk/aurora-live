@@ -14,12 +14,12 @@ export interface SpaceWeatherData {
 export async function fetchRealSpaceWeather(): Promise<SpaceWeatherData> {
   try {
     // NOAA Real-time Solar Wind
-    const windResponse = await fetch('https://services.swpc.noaa.gov/json/rtsw/rtsw_wind_1m.json');
+    const windResponse = await fetch('/api/noaa/json/rtsw/rtsw_wind_1m.json');
     const windData = await windResponse.json();
     const latest = windData[windData.length - 1];
 
     // NOAA KP Index
-    const kpResponse = await fetch('https://services.swpc.noaa.gov/json/planetary_k_index_1m.json');
+    const kpResponse = await fetch('/api/noaa/json/planetary_k_index_1m.json');
     const kpData = await kpResponse.json();
     const latestKp = kpData[kpData.length - 1];
 

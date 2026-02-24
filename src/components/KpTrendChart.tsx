@@ -20,7 +20,8 @@ export function KpTrendChart() {
     // Fetch 24h historical data from NOAA
     async function fetchHistorical() {
       try {
-        const response = await fetch('https://services.swpc.noaa.gov/json/planetary_k_index_1m.json');
+        const response = await fetch('/api/noaa/json/planetary_k_index_1m.json');
+        if (!response.ok) throw new Error('KP data unavailable');
         const jsonData = await response.json();
         
         // Get last 24 hours (1440 data points at 1-min intervals)
@@ -39,8 +40,8 @@ export function KpTrendChart() {
     }
     
     fetchHistorical();
-    // Refresh every 60 seconds
-    const interval = setInterval(fetchHistorical, 60000);
+    // Refresh every 5 minutes
+    const interval = setInterval(fetchHistorical, 5 * 60 * 1000);
     return () => clearInterval(interval);
   }, []);
   

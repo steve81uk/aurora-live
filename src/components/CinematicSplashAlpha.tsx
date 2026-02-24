@@ -13,6 +13,7 @@ interface CinematicSplashAlphaProps {
 
 export function CinematicSplashAlpha({ onComplete }: CinematicSplashAlphaProps) {
   const [isLoaded, setIsLoaded] = useState(false);
+  const [isLaunching, setIsLaunching] = useState(false);
 
   useEffect(() => {
     // Trigger animations after component mounts
@@ -21,14 +22,38 @@ export function CinematicSplashAlpha({ onComplete }: CinematicSplashAlphaProps) 
   }, []);
 
   const handleBeginMission = () => {
+    if (isLaunching) return;
+    setIsLaunching(true);
+
     // Zoom animation with GSAP - NO AUDIO
-    gsap.to('.alpha-splash-container', {
-      scale: 3,
-      opacity: 0,
-      duration: 1.8,
-      ease: 'power2.in',
-      onComplete
-    });
+    const timeline = gsap.timeline({ onComplete });
+    timeline
+      .to('.alpha-begin-button', {
+        scale: 1.12,
+        duration: 0.18,
+        ease: 'power2.out'
+      })
+      .to('.alpha-begin-button', {
+        scale: 1,
+        duration: 0.22,
+        ease: 'power2.inOut'
+      })
+      .to('.alpha-splash-flash', {
+        opacity: 0.75,
+        duration: 0.14,
+        ease: 'power1.out'
+      }, '<')
+      .to('.alpha-splash-flash', {
+        opacity: 0,
+        duration: 0.5,
+        ease: 'power2.out'
+      })
+      .to('.alpha-splash-container', {
+        scale: 3.2,
+        opacity: 0,
+        duration: 1.6,
+        ease: 'power3.in'
+      }, '-=0.35');
   };
 
   return (
@@ -41,6 +66,9 @@ export function CinematicSplashAlpha({ onComplete }: CinematicSplashAlphaProps) 
           background: 'radial-gradient(ellipse at center, rgba(10, 25, 47, 1) 0%, rgba(0, 0, 0, 1) 70%)'
         }}
       />
+
+      {/* Mission launch flash overlay */}
+      <div className="alpha-splash-flash absolute inset-0 pointer-events-none opacity-0 bg-gradient-to-b from-cyan-300/80 via-cyan-500/25 to-transparent" />
 
       {/* Star Field */}
       <div className="absolute inset-0">
@@ -118,7 +146,9 @@ export function CinematicSplashAlpha({ onComplete }: CinematicSplashAlphaProps) 
         {/* BEGIN MISSION BUTTON - Cyan Neon Border */}
         <button
           onClick={handleBeginMission}
+          disabled={isLaunching}
           className={`
+            alpha-begin-button
             mt-12 px-12 py-4 
             bg-gradient-to-r from-cyan-600/20 to-purple-600/20 
             border-2 border-cyan-400/50 
@@ -128,12 +158,16 @@ export function CinematicSplashAlpha({ onComplete }: CinematicSplashAlphaProps) 
             hover:border-cyan-300 
             hover:shadow-[0_0_20px_rgba(0,255,255,0.3)]
             hover:scale-105
+            disabled:opacity-70 disabled:cursor-not-allowed
             ${isLoaded ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'}
           `}
           style={{ fontFamily: 'Rajdhani, sans-serif' }}
         >
-          BEGIN MISSION
+          {isLaunching ? 'ENGAGING...' : 'BEGIN MISSION'}
         </button>
+
+        {/* Launch ripple */}
+        {isLaunching && <div className="pointer-events-none absolute left-1/2 top-[74%] h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full border border-cyan-300/60 animate-[ping_0.9s_ease-out_2]" />}
 
         {/* Version Badge */}
         <div className="mt-6 text-white/30 font-mono text-[10px] tracking-wider text-center">

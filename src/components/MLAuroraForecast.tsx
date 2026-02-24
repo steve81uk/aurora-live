@@ -31,7 +31,7 @@ export function MLAuroraForecast() {
     
     try {
       // Fetch historical data for training
-      const response = await fetch('https://services.swpc.noaa.gov/json/planetary_k_index_1m.json');
+      const response = await fetch('/api/noaa/json/planetary_k_index_1m.json');
       const historical = await response.json();
       
       // Prepare training data (last 1000 points)

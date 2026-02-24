@@ -5,6 +5,14 @@ Complete ML pipeline for aurora prediction using 1859 Carrington Event physics.
 
 ## Files Created
 
+### 0. Physics-Informed Neural Network (PINN)
+- **Location**: `scripts/ml/train_time_dilation_pinn.py`
+- **Purpose**: Train a GR-constrained model using gravitational time dilation as a physics loss.
+- **Physics Constraint**:
+  - `t' = t * sqrt(1 - (2GM)/(r c^2))`
+  - Data loss + physics loss are combined in the training loop.
+
+
 ### 1. Data Processing
 - **Location**: `scripts/data-mining/process_omniweb.py`
 - **Purpose**: Process NASA OMNIWeb ASCII data with linear interpolation
@@ -109,6 +117,12 @@ Output (1 unit, Linear) → Wolf-Formula prediction
 2. Install TensorFlow: `pip install tensorflow`
 3. Retrain with full dataset
 4. Export to TensorFlow.js format for web integration
+
+### Space-Weather Expansion (Real-Time APIs)
+- `scripts/SpaceWeatherCore.py` now includes:
+  - NASA DONKI flare/CME snapshots
+  - CelesTrak Starlink catalog snapshot
+  - NOAA Geomag (WMM-backed) magnetic field estimate for aurora shift context
 
 ### For Web Integration:
 The `skoll_model_v1.json` contains all necessary parameters for prediction:

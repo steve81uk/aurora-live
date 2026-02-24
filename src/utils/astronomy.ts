@@ -100,11 +100,11 @@ export function getBodyPosition(bodyName: string, date: Date): THREE.Vector3 {
   }
 
   const helio = Astronomy.HelioVector(astroBody, astroTime);
-  return new THREE.Vector3(
-    helio.x * AU_TO_SCREEN_UNITS,
-    helio.y * AU_TO_SCREEN_UNITS,
-    helio.z * AU_TO_SCREEN_UNITS
-  );
+  // snap to ecliptic plane by zeroing small Y component (obliquity handled on mesh)
+  const x = helio.x * AU_TO_SCREEN_UNITS;
+  const y = 0; // enforce ecliptic
+  const z = helio.z * AU_TO_SCREEN_UNITS;
+  return new THREE.Vector3(x, y, z);
 }
 
 /**

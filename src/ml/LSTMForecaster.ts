@@ -160,7 +160,7 @@ export class LSTMForecaster {
    */
   async predict(features: FeatureVector): Promise<NeuralForecast> {
     if (!this.model) {
-      throw new Error('Model not initialized');
+      this.initializeModel();
     }
     
     const startTime = performance.now();
@@ -172,7 +172,7 @@ export class LSTMForecaster {
     const inputTensor = tf.tensor3d([normalizedFeatures]);
     
     // Run inference
-    const predictionTensor = this.model.predict(inputTensor) as tf.Tensor;
+    const predictionTensor = this.model!.predict(inputTensor) as tf.Tensor;
     const predictions = await predictionTensor.data();
     
     // Clean up tensors

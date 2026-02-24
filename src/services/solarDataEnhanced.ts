@@ -23,7 +23,7 @@ export interface SunspotData {
 export async function fetchXRayFlux(): Promise<XRayFluxData | null> {
   try {
     const response = await fetch(
-      'https://services.swpc.noaa.gov/json/goes/primary/xray-flares-latest.json'
+      '/api/noaa/json/goes/primary/xray-flares-latest.json'
     );
     if (!response.ok) throw new Error('X-ray API failed');
     
@@ -60,7 +60,7 @@ export async function fetchXRayFlux(): Promise<XRayFluxData | null> {
 export async function fetchSunspotData(): Promise<SunspotData | null> {
   try {
     const response = await fetch(
-      'https://services.swpc.noaa.gov/json/solar-cycle/observed-solar-cycle-indices.json'
+      '/api/noaa/json/solar-cycle/observed-solar-cycle-indices.json'
     );
     if (!response.ok) throw new Error('Sunspot API failed');
     
