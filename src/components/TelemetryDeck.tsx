@@ -8,7 +8,6 @@ export function TelemetryDeck({
   isPlaying, 
   setIsPlaying, 
   playbackSpeed, 
-  setPlaybackSpeed,
   onJumpToNow,
   onSkipHours,
   onSkipDays
@@ -57,47 +56,41 @@ export function TelemetryDeck({
         {/* Playback Controls */}
         <div className="flex gap-2 items-center">
           {/* Jump Back 24h */}
-          <SkipBack 
-            className="w-4 h-4 cursor-pointer hover:text-white transition-colors" 
-            onClick={() => onSkipDays(-1)}
-            title="Jump back 24 hours"
-          />
+          <button type="button" onClick={() => onSkipDays(-1)} title="Jump back 24 hours" aria-label="Jump back 24 hours"
+            className="cursor-pointer hover:text-white transition-colors">
+            <SkipBack className="w-4 h-4" />
+          </button>
           
           {/* Rewind 1h */}
-          <Rewind 
-            className="w-4 h-4 cursor-pointer hover:text-white transition-colors" 
-            onClick={() => onSkipHours(-1)}
-            title="Rewind 1 hour"
-          />
+          <button type="button" onClick={() => onSkipHours(-1)} title="Rewind 1 hour" aria-label="Rewind 1 hour"
+            className="cursor-pointer hover:text-white transition-colors">
+            <Rewind className="w-4 h-4" />
+          </button>
           
           {/* Play/Pause */}
           {isPlaying ? (
-            <Pause 
-              className="w-5 h-5 cursor-pointer hover:text-white transition-colors text-cyan-400" 
-              onClick={() => setIsPlaying(false)}
-              title="Pause simulation"
-            />
+            <button type="button" onClick={() => setIsPlaying(false)} title="Pause simulation" aria-label="Pause simulation"
+              className="cursor-pointer hover:text-white transition-colors text-cyan-400">
+              <Pause className="w-5 h-5" />
+            </button>
           ) : (
-            <Play 
-              className="w-5 h-5 cursor-pointer hover:text-white transition-colors text-green-400" 
-              onClick={() => setIsPlaying(true)}
-              title="Resume simulation"
-            />
+            <button type="button" onClick={() => setIsPlaying(true)} title="Resume simulation" aria-label="Resume simulation"
+              className="cursor-pointer hover:text-white transition-colors text-green-400">
+              <Play className="w-5 h-5" />
+            </button>
           )}
           
           {/* Fast Forward 1h */}
-          <FastForward 
-            className="w-4 h-4 cursor-pointer hover:text-white transition-colors" 
-            onClick={() => onSkipHours(1)}
-            title="Fast forward 1 hour"
-          />
+          <button type="button" onClick={() => onSkipHours(1)} title="Fast forward 1 hour" aria-label="Fast forward 1 hour"
+            className="cursor-pointer hover:text-white transition-colors">
+            <FastForward className="w-4 h-4" />
+          </button>
           
           {/* Jump Forward 24h */}
-          <SkipForward 
-            className="w-4 h-4 cursor-pointer hover:text-white transition-colors" 
-            onClick={() => onSkipDays(1)}
-            title="Jump forward 24 hours"
-          />
+          <button type="button" onClick={() => onSkipDays(1)} title="Jump forward 24 hours" aria-label="Jump forward 24 hours"
+            className="cursor-pointer hover:text-white transition-colors">
+            <SkipForward className="w-4 h-4" />
+          </button>
           
           {/* Divider */}
           <div className="w-px h-4 bg-white/20 mx-1" />

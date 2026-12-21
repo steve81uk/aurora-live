@@ -53,37 +53,42 @@ function setCache<T>(key: string, data: T): void {
   cache.set(key, { data, timestamp: Date.now() });
 }
 
+const SWPC = 'https://services.swpc.noaa.gov/';
+
+// NOAA has served these products both as header-row arrays ([["time_tag","Kp",...],[...]]) and as
+// object arrays ([{time_tag, Kp, ...}]); the object form is current. Accept either.
+type Row = Record<string, unknown>;
+function rows(raw: unknown): Row[] {
+  if (!Array.isArray(raw) || raw.length === 0) throw new Error('empty NOAA response');
+  if (Array.isArray(raw[0])) {
+    const [head, ...body] = raw as unknown[][];
+    return body.map((r) => Object.fromEntries((head as string[]).map((k, i) => [k, r[i]])));
+  }
+  return raw as Row[];
+}
+const num = (v: unknown) => (typeof v === 'number' ? v : parseFloat(String(v)));
+
+async function getJson(path: string): Promise<unknown> {
+  const response = await fetch(SWPC + path);
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${response.statusText}`);
+  return response.json();
+}
+
+function kpRow(time: string, kp: number, id: string): KpIndexData {
+  return { id, timestamp: time, kpValue: Math.round(kp * 100) / 100, status: getKpStatus(kp) };
+}
+
 export async function fetchKpIndex(): Promise<KpIndexData> {
   const cacheKey = 'kp-index';
   const cached = getCached<KpIndexData>(cacheKey);
   if (cached) return cached;
 
   try {
-    const response = await fetch('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json');
-    
-    if (!response.ok) {
-      throw new Error(`Failed to fetch Kp index: ${response.status} ${response.statusText}`);
-    }
-
-    const rawData = await response.json();
-    
-    if (!Array.isArray(rawData) || rawData.length < 2) {
-      throw new Error('Invalid Kp index data format');
-    }
-
-    const latestEntry = rawData[rawData.length - 1];
-    
-    const kpData: KpIndexData = {
-      id: `kp-${Date.now()}`,
-      timestamp: latestEntry[0],
-      kpValue: parseFloat(latestEntry[1]),
-      status: getKpStatus(parseFloat(latestEntry[1]))
-    };
-
-    if (typeof kpData.kpValue !== 'number' || isNaN(kpData.kpValue)) {
-      throw new Error('Invalid Kp value');
-    }
-
+    // measured live value: NOAA's 1-minute estimated planetary Kp
+    const latest = rows(await getJson('json/planetary_k_index_1m.json')).at(-1)!;
+    const kp = num(latest.estimated_kp ?? latest.kp_index);
+    if (!Number.isFinite(kp)) throw new Error('Invalid Kp value');
+    const kpData = kpRow(String(latest.time_tag), kp, `kp-${Date.now()}`);
     setCache(cacheKey, kpData);
     return kpData;
   } catch (error) {
@@ -98,30 +103,15 @@ export async function fetchSolarWind(): Promise<SolarWind> {
   if (cached) return cached;
 
   try {
-    const response = await fetch('https://services.swpc.noaa.gov/products/solar-wind/mag-1-day.json');
-    
-    if (!response.ok) {
-      throw new Error(`Failed to fetch solar wind: ${response.status} ${response.statusText}`);
-    }
-
-    const rawData = await response.json();
-    
-    if (!Array.isArray(rawData) || rawData.length < 2) {
-      throw new Error('Invalid solar wind data format');
-    }
-
-    const latestEntry = rawData[rawData.length - 1];
-    
-    const solarWind: SolarWind = {
-      speed: parseFloat(latestEntry[6]) || 0,
-      density: parseFloat(latestEntry[7]) || 0,
-      bz: parseFloat(latestEntry[3]) || 0
-    };
-
-    if (typeof solarWind.speed !== 'number' || typeof solarWind.density !== 'number' || typeof solarWind.bz !== 'number') {
-      throw new Error('Invalid solar wind values');
-    }
-
+    // real-time solar wind (these JSON feeds send CORS headers; products/solar-wind/*.json do not).
+    // Several spacecraft report at once; 'active' marks the one NOAA is using.
+    const [plasma, mag] = await Promise.all([getJson('json/rtsw/rtsw_wind_1m.json'), getJson('json/rtsw/rtsw_mag_1m.json')]);
+    const live = (raw: unknown, key: string) =>
+      rows(raw).find((r) => r.active && r[key] != null && Number.isFinite(num(r[key])));
+    const p = live(plasma, 'proton_speed');
+    const m = live(mag, 'bz_gsm');
+    if (!p || !m) throw new Error('no active solar wind sample');
+    const solarWind: SolarWind = { speed: num(p.proton_speed), density: num(p.proton_density), bz: num(m.bz_gsm) };
     setCache(cacheKey, solarWind);
     return solarWind;
   } catch (error) {
@@ -136,36 +126,16 @@ export async function fetchAuroraForecast(): Promise<ForecastData> {
   if (cached) return cached;
 
   try {
-    const response = await fetch('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json');
-    
-    if (!response.ok) {
-      throw new Error(`Failed to fetch aurora forecast: ${response.status} ${response.statusText}`);
-    }
-
-    const rawData = await response.json();
-    
-    if (!Array.isArray(rawData) || rawData.length < 2) {
-      throw new Error('Invalid forecast data format');
-    }
-
-    const dataEntries = rawData.slice(1);
-    const current = dataEntries[dataEntries.length - 1];
-    
+    // 3-hour Kp: 'observed' rows are measured; 'estimated' (period in progress) and 'predicted' are forecasts
+    const all = rows(await getJson('products/noaa-planetary-k-index-forecast.json'));
+    const observed = all.filter((r) => r.observed === 'observed');
+    const current = observed.at(-1);
+    if (!current) throw new Error('no observed Kp');
+    const ahead = all.filter((r) => String(r.time_tag) > String(current.time_tag)).slice(0, 8);
     const forecastData: ForecastData = {
-      current: {
-        id: `kp-current-${Date.now()}`,
-        timestamp: current[0],
-        kpValue: parseFloat(current[1]),
-        status: getKpStatus(parseFloat(current[1]))
-      },
-      prediction: dataEntries.slice(-8).map((entry, idx) => ({
-        id: `kp-pred-${idx}`,
-        timestamp: entry[0],
-        kpValue: parseFloat(entry[1]),
-        status: getKpStatus(parseFloat(entry[1]))
-      }))
+      current: kpRow(String(current.time_tag), num(current.kp), `kp-current-${Date.now()}`),
+      prediction: ahead.map((r, idx) => kpRow(String(r.time_tag), num(r.kp), `kp-pred-${idx}`)),
     };
-
     setCache(cacheKey, forecastData);
     return forecastData;
   } catch (error) {
