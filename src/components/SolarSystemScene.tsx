@@ -112,17 +112,18 @@ function OrbitTrail({ body, color }: any) {
     return new THREE.BufferGeometry().setFromPoints(p);
   }, [body]);
 
-  return (
-    <line geometry={points}>
-      <lineBasicMaterial color={color || 'white'} opacity={0.15} transparent />
-    </line>
+  // <line> is claimed by SVG in JSX typings, so build the THREE.Line directly
+  const trail = useMemo(
+    () => new THREE.Line(points, new THREE.LineBasicMaterial({ color: color || 'white', opacity: 0.15, transparent: true })),
+    [points, color],
   );
+  return <primitive object={trail} />;
 }
 
 // ... MoonSystem & OrbitingMoon (Keep same as before, omitted for brevity but include in file) ...
 // (I will assume you have the MoonSystem code from previous step, if not I can paste it)
 
-function EarthGroup({ config, kpValue, currentDate, onLocationClick, onBodyFocus, focusedBody }: any) {
+function EarthGroup({ config, kpValue, currentDate, onLocationClick, onBodyFocus, focusedBody, onVehicleBoard }: any) {
   const groupRef = useRef<THREE.Group>(null);
   const earthMeshRef = useRef<THREE.Mesh>(null);
   const cloudsRef = useRef<THREE.Mesh>(null);
@@ -153,7 +154,6 @@ function EarthGroup({ config, kpValue, currentDate, onLocationClick, onBodyFocus
       // The Sun is at origin [0,0,0], Earth orbits around it
       
       // Get Earth's current position relative to Sun
-      const earthToSun = new THREE.Vector3(0, 0, 0).sub(groupRef.current.position).normalize();
       
       // Calculate the angle Earth needs to rotate so that noon (12:00 UTC) at Greenwich (0° lon) faces the Sun
       // At UTC noon, Greenwich should face the Sun
@@ -295,18 +295,25 @@ function Moon({ currentDate, onBodyFocus }: { currentDate: Date, onBodyFocus: (n
   );
 }
 
+// Its own component, so the ring texture's hook is never called conditionally.
+function SaturnRing({ radius }: { radius: number }) {
+  const ringTexture = useLoader(TextureLoader, 'textures/2k_saturn_ring_alpha.png') as THREE.Texture;
+  return (
+    <mesh rotation={[Math.PI / 2.3, 0, 0]} receiveShadow>
+      <ringGeometry args={[radius * 1.2, radius * 2.2, 64]} />
+      <meshStandardMaterial map={ringTexture} transparent opacity={0.9} side={THREE.DoubleSide} />
+    </mesh>
+  );
+}
+
 function TexturedPlanet({ config, currentDate, focusedBody, focusedBodyPosition, onBodyFocus }: any) {
   const groupRef = useRef<THREE.Group>(null);
-  const texture = useLoader(TextureLoader, config.texture || 'textures/2k_mercury.jpg');
+  const texture = useLoader(TextureLoader, config.texture || 'textures/2k_mercury.jpg') as THREE.Texture;
   const [hovered, setHovered] = useState(false);
   const [currentPosition, setCurrentPosition] = useState<THREE.Vector3>(new THREE.Vector3());
   
-  // Load ring texture if it's Saturn
-  const ringTexture = config.name === 'Saturn' 
-    ? useLoader(TextureLoader, 'textures/2k_saturn_ring_alpha.png')
-    : null;
 
-  useFrame(({clock}) => {
+  useFrame(() => {
     if (groupRef.current) {
       const astroTime = Astronomy.MakeTime(currentDate);
       const helio = Astronomy.HelioVector(config.body, astroTime);
@@ -347,17 +354,7 @@ function TexturedPlanet({ config, currentDate, focusedBody, focusedBodyPosition,
       </mesh>
       
       {/* Saturn Rings */}
-      {config.name === 'Saturn' && ringTexture && (
-        <mesh rotation={[Math.PI / 2.3, 0, 0]} receiveShadow>
-          <ringGeometry args={[config.radius * 1.2, config.radius * 2.2, 64]} />
-          <meshStandardMaterial 
-            map={ringTexture} 
-            transparent 
-            opacity={0.9}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      )}
+      {config.name === 'Saturn' && <SaturnRing radius={config.radius} />}
 
       {/* ENHANCED HOVER CARD with Distance Info - LARGER TEXT */}
       {hovered && focusedBody !== config.name && (
@@ -414,7 +411,7 @@ function TexturedPlanet({ config, currentDate, focusedBody, focusedBodyPosition,
   );
 }
 
-export default function SolarSystemScene({ kpValue, currentDate = new Date(), focusedBody, focusedBodyPosition, onBodyFocus, controlsRef, onLocationClick, onVehicleBoard }: any) {
+export default function SolarSystemScene({ kpValue, currentDate = new Date(), focusedBody, focusedBodyPosition, onBodyFocus, onLocationClick, onVehicleBoard }: any) {
   return (
     <>
       <RealisticSun onBodyFocus={onBodyFocus} />
@@ -433,6 +430,7 @@ export default function SolarSystemScene({ kpValue, currentDate = new Date(), fo
                onLocationClick={onLocationClick} 
                onBodyFocus={onBodyFocus}
                focusedBody={focusedBody}
+               onVehicleBoard={onVehicleBoard}
             />
           ) : (
             <TexturedPlanet 

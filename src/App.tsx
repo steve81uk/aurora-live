@@ -8,7 +8,9 @@ import * as THREE from 'three';
 import { getBodyPosition, getOptimalViewDistance, calculateCameraPosition } from './utils/astronomy';
 
 // IMPORTS MUST MATCH EXPORTS
-import SolarSystemScene, { PLANETS, CITIES } from './components/SolarSystemScene';
+import SolarSystemScene, { PLANETS } from './components/SolarSystemScene';
+import { CITIES } from './constants/cities';
+import VehicleView from './components/VehicleView';
 import { UniverseBackground } from './components/UniverseBackground';
 import { QuickNav } from './components/QuickNav';
 import { TelemetryDeck } from './components/TelemetryDeck'; 
